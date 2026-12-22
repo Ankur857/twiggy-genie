@@ -12,6 +12,8 @@ from sqlalchemy.orm import Session
 from database import get_db
 from models import Restaurant, Dish
 
+from routers.auth import router as auth_router
+
 from schemas import (
     RestaurantListResponse,
     MenuResponse
@@ -142,3 +144,6 @@ def get_menu(
         "count": len(menu),
         "menu": menu
     }
+
+
+app.include_router(auth_router)

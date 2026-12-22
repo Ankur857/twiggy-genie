@@ -1,5 +1,5 @@
 from database import engine, Base
-from models import Restaurant, Dish
+from models import Restaurant, Dish,User
 
 
 def init_db():

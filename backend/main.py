@@ -1,5 +1,22 @@
-from data_loader import restaurants,dishes
-from fastapi import FastAPI
+
+from fastapi import (
+    FastAPI,
+    Depends,
+    HTTPException,
+    Query
+)
+
+from sqlalchemy import select, func
+from sqlalchemy.orm import Session
+
+from database import get_db
+from models import Restaurant, Dish
+
+from schemas import (
+    RestaurantListResponse,
+    MenuResponse
+)
+
 
 app = FastAPI(
     title="Twiggy Genie API",
@@ -9,65 +26,99 @@ app = FastAPI(
 
 @app.get("/")
 def home():
-    return {
-        "message": "Welcome to Twiggy Genie"
-    }
+    return {"message": "Welcome to Twiggy Genie"}
 
 
 @app.get("/health")
-def health_check():
-    return {
-        "status": "healthy",
-        "service": "twiggy-backend"
-    }
+def health():
+    return {"status": "healthy"}
 
 
-    
-@app.get("/restaurants")
+@app.get(
+    "/restaurants",
+    response_model=RestaurantListResponse
+)
 def get_restaurants(
+
     city: str | None = None,
     cuisine: str | None = None,
-    min_rating: float | None = None,
-    open_only: bool = True
+
+    min_rating: float | None = Query(
+        default=None, ge=0, le=5
+    ),
+
+    open_only: bool = True,
+
+    limit: int = Query(
+        default=20, ge=1, le=100
+    ),
+
+    offset: int = Query(
+        default=0, ge=0
+    ),
+
+    db: Session = Depends(get_db)
+
 ):
-    results = restaurants.copy()
+
+    stmt = select(Restaurant)
 
     if city:
-        results = [
-            r for r in results
-            if r["city"].lower() == city.lower()
-        ]
+        stmt = stmt.where(
+            func.lower(Restaurant.city) == city.lower()
+        )
 
     if cuisine:
-        results = [
-            r for r in results
-            if r["cuisine"].lower() == cuisine.lower()
-        ]
+        stmt = stmt.where(
+            func.lower(Restaurant.cuisine) == cuisine.lower()
+        )
 
     if min_rating is not None:
-        results = [
-            r for r in results
-            if r["rating"] >= min_rating
-        ]
+        stmt = stmt.where(
+            Restaurant.rating >= min_rating
+        )
 
     if open_only:
-        results = [
-            r for r in results
-            if r["is_open"]
-        ]
+        stmt = stmt.where(
+            Restaurant.is_open.is_(True)
+        )
+
+    total = db.scalar(
+        select(func.count()).select_from(
+            stmt.subquery()
+        )
+    )
+
+    stmt = (
+        stmt.order_by(Restaurant.id)
+        .limit(limit)
+        .offset(offset)
+    )
+
+    results = db.scalars(stmt).all()
 
     return {
         "count": len(results),
+        "total": total,
+        "limit": limit,
+        "offset": offset,
         "restaurants": results
     }
 
-@app.get("/restaurants/{restaurant_id}/menu")
-def get_menu(restaurant_id: str):
 
-    restaurant = next(
-        (r for r in restaurants
-         if r["id"] == restaurant_id),
-        None
+@app.get(
+    "/restaurants/{restaurant_id}/menu",
+    response_model=MenuResponse
+)
+def get_menu(
+
+    restaurant_id: str,
+    db: Session = Depends(get_db)
+
+):
+
+    restaurant = db.get(
+        Restaurant, restaurant_id
     )
 
     if restaurant is None:
@@ -76,13 +127,18 @@ def get_menu(restaurant_id: str):
             detail="Restaurant not found"
         )
 
-    menu = [
-        dish for dish in dishes
-        if dish["restaurant_id"] == restaurant_id
-    ]
+    stmt = (
+        select(Dish)
+        .where(
+            Dish.restaurant_id == restaurant_id
+        )
+        .order_by(Dish.id)
+    )
+
+    menu = db.scalars(stmt).all()
 
     return {
-        "restaurant": restaurant["name"],
+        "restaurant": restaurant.name,
         "count": len(menu),
         "menu": menu
     }

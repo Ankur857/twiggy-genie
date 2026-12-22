@@ -78,3 +78,19 @@ class UserResponse(BaseModel):
     email: EmailStr
     is_active: bool
     created_at: datetime
+
+class UserLogin(BaseModel):
+
+    email: EmailStr
+
+    password: str = Field(
+        min_length=1,
+        max_length=128
+    )
+
+
+class TokenResponse(BaseModel):
+
+    access_token: str
+
+    token_type: str = "bearer"

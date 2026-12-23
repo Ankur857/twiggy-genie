@@ -155,3 +155,40 @@ class PreferenceResponse(PreferenceUpdate):
     )
 
     user_id: int
+
+
+class AddCartItem(BaseModel):
+
+    dish_id: str = Field(
+        min_length=1,
+        max_length=10
+    )
+
+    quantity: int = Field(
+        default=1,
+        ge=1,
+        le=20
+    )
+
+
+class CartItemResponse(BaseModel):
+
+    dish_id: str
+    dish_name: str
+    restaurant_id: str
+
+    quantity: int
+    unit_price: int
+    item_total: int
+
+
+class CartResponse(BaseModel):
+
+    cart_id: int | None = None
+
+    items: list[CartItemResponse]
+
+    total_items: int
+    subtotal: int
+    delivery_fee: int
+    total: int

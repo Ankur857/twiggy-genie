@@ -14,6 +14,7 @@ from sqlalchemy import DateTime
 
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from database import Base
+from sqlalchemy import UniqueConstraint, CheckConstraint
 
 
 class Restaurant(Base):
@@ -40,6 +41,79 @@ class Restaurant(Base):
     dishes: Mapped[list["Dish"]] = relationship(
         back_populates="restaurant"
     )
+
+
+class Cart(Base):
+
+    __tablename__ = "carts"
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        unique=True
+    )
+
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    updated_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True),
+        default=lambda: datetime.now(timezone.utc)
+    )
+
+    items: Mapped[list["CartItem"]] = relationship(
+        back_populates="cart",
+        cascade="all, delete-orphan"
+    )
+
+
+class CartItem(Base):
+
+    __tablename__ = "cart_items"
+
+    __table_args__ = (
+        UniqueConstraint(
+            "cart_id",
+            "dish_id",
+            name="uq_cart_dish"
+        ),
+        CheckConstraint(
+            "quantity >= 1 AND quantity <= 20",
+            name="ck_cart_quantity"
+        ),
+    )
+
+    id: Mapped[int] = mapped_column(
+        Integer,
+        primary_key=True,
+        autoincrement=True
+    )
+
+    cart_id: Mapped[int] = mapped_column(
+        ForeignKey("carts.id", ondelete="CASCADE")
+    )
+
+    dish_id: Mapped[str] = mapped_column(
+        ForeignKey("dishes.id")
+    )
+
+    quantity: Mapped[int] = mapped_column(
+        Integer,
+        default=1
+    )
+
+    cart: Mapped["Cart"] = relationship(
+        back_populates="items"
+    )
+
+    dish: Mapped["Dish"] = relationship()
 
 
 class Dish(Base):

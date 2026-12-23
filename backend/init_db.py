@@ -1,5 +1,12 @@
 from database import engine, Base
-from models import Restaurant, Dish,User
+from models import (
+    Restaurant,
+    Dish,
+    User,
+    UserPreference,
+    Cart,
+    CartItem
+)
 
 
 def init_db():

@@ -13,6 +13,7 @@ from database import get_db
 from models import Restaurant, Dish
 
 from routers.auth import router as auth_router
+from routers.users import router as users_router
 
 from schemas import (
     RestaurantListResponse,
@@ -147,3 +148,4 @@ def get_menu(
 
 
 app.include_router(auth_router)
+app.include_router(users_router)

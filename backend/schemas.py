@@ -2,6 +2,8 @@
 from pydantic import BaseModel, ConfigDict
 from datetime import datetime
 from pydantic import EmailStr, Field
+from typing import Literal
+from pydantic import field_validator
 
 
 class RestaurantResponse(BaseModel):
@@ -94,3 +96,62 @@ class TokenResponse(BaseModel):
     access_token: str
 
     token_type: str = "bearer"
+
+
+
+class PreferenceUpdate(BaseModel):
+
+    diet_type: Literal[
+        "any", "veg", "non_veg", "vegan"
+    ] = "any"
+
+    allergies: list[str] = Field(
+        default_factory=list,
+        max_length=30
+    )
+
+    jain_only: bool = False
+
+    max_spice_level: int = Field(
+        default=5,
+        ge=0,
+        le=5
+    )
+
+    preferred_city: Literal[
+        "Bengaluru",
+        "Mumbai",
+        "Delhi",
+        "Hyderabad",
+        "Chennai",
+        "Pune"
+    ] | None = None
+
+    default_budget: int | None = Field(
+        default=None,
+        gt=0
+    )
+
+    preferred_cuisine: str | None = Field(
+        default=None,
+        max_length=100
+    )
+
+    @field_validator("allergies")
+    @classmethod
+    def normalize_allergies(cls, values):
+
+        return sorted({
+            value.strip().lower()
+            for value in values
+            if value.strip()
+        })
+
+
+class PreferenceResponse(PreferenceUpdate):
+
+    model_config = ConfigDict(
+        from_attributes=True
+    )
+
+    user_id: int

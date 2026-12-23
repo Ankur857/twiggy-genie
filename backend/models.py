@@ -103,3 +103,58 @@ class User(Base):
         DateTime(timezone=True),
         default=lambda: datetime.now(timezone.utc)
     )
+
+    preferences: Mapped["UserPreference | None"] = relationship(
+    back_populates="user",
+    uselist=False,
+    cascade="all, delete-orphan"
+    )
+
+
+class UserPreference(Base):
+
+    __tablename__ = "user_preferences"
+
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"),
+        primary_key=True
+    )
+
+    diet_type: Mapped[str] = mapped_column(
+        String(30),
+        default="any"
+    )
+
+    allergies: Mapped[list[str]] = mapped_column(
+        JSON,
+        default=list
+    )
+
+    jain_only: Mapped[bool] = mapped_column(
+        Boolean,
+        default=False
+    )
+
+    max_spice_level: Mapped[int] = mapped_column(
+        Integer,
+        default=5
+    )
+
+    preferred_city: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    default_budget: Mapped[int | None] = mapped_column(
+        Integer,
+        nullable=True
+    )
+
+    preferred_cuisine: Mapped[str | None] = mapped_column(
+        String(100),
+        nullable=True
+    )
+
+    user: Mapped["User"] = relationship(
+        back_populates="preferences"
+    )

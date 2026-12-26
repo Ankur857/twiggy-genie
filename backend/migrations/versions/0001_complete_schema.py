@@ -36,6 +36,14 @@ def upgrade() -> None:
     bind = op.get_bind()
     tables = _table_names(bind)
 
+    # Initialize a fresh database if no application tables exist.
+    from database import Base
+    import models
+
+    if not tables.intersection(Base.metadata.tables):
+        Base.metadata.create_all(bind=bind)
+        return
+
     # 1. users.is_eval
     if "users" in tables:
         cols = _column_names(bind, "users")

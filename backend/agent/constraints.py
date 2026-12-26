@@ -6,7 +6,7 @@ import re
 from typing import Any
 
 from schemas import SUPPORTED_CITIES
-from services.guardrail_service import SUPPORTED_ALLERGENS, normalize_allergen
+from services.guardrail_service import normalize_allergen
 
 
 KNOWN_CUISINES = (
@@ -78,7 +78,7 @@ def extract_constraints(text: str) -> dict[str, Any]:
     elif re.search(r"\bjain\b", low):
         constraints["jain_only"] = True
         constraints["diet_type"] = "veg"
-    elif re.search(r"\b(vegetarian|pure\s+veg|veg\s+only|i am veg|i'm veg|vegetarian\b)\b", low) or re.search(r"\bveg\b", low):
+    elif re.search(r"\b(vegetarian|pure\s+veg|veg\s+only|i am veg|i'm veg)\b", low) or re.search(r"\bveg\b", low):
         if not re.search(r"\bnon[\s-]?veg\b", low):
             constraints["diet_type"] = "veg"
 
@@ -105,7 +105,6 @@ def extract_constraints(text: str) -> dict[str, Any]:
             if canonical == "egg":
                 constraints["no_egg"] = True
 
-    # Catch generic "allergic to X" for unsupported allergens so guardrails refuse safely
     generic_allergy = re.findall(r"allergic\s+to\s+([a-z][a-z\s_-]{1,24}?)(?:\.|,|;|\band\b|\bbut\b|$)", low)
     for phrase in generic_allergy:
         norm = normalize_allergen(phrase.strip())
@@ -115,7 +114,7 @@ def extract_constraints(text: str) -> dict[str, Any]:
     if allergies:
         constraints["allergies"] = sorted(allergies)
 
-    # Budget (e.g. "under 300", "below ₹500", "within rs 400", "max budget 350")
+    # Budget
     budget_match = re.search(
         r"(?:under|below|within|less\s+than|max(?:imum)?(?:\s+budget)?|upto|up\s+to|budget(?:\s+of)?)\s*(?:₹|rs\.?|inr)?\s*(\d{2,5})",
         low,
@@ -123,7 +122,7 @@ def extract_constraints(text: str) -> dict[str, Any]:
     if budget_match:
         constraints["max_budget"] = int(budget_match.group(1))
 
-    # Prep / delivery time (e.g. "in 30 minutes", "under 25 min")
+    # Prep / delivery time
     time_match = re.search(
         r"(?:in|within|under|arrives?\s+in)\s*(\d{1,3})\s*(?:min|mins|minutes)\b",
         low,
@@ -166,12 +165,10 @@ def extract_cuisine(text: str) -> str | None:
 
 def extract_quantity(text: str) -> int | None:
     low = text.lower()
-    # Explicit "for two" / "for 3"
     m = re.search(r"\bfor\s+(\d{1,2}|one|two|three|four|five|six|seven|eight|nine|ten)\b", low)
     if m:
         val = m.group(1)
         return int(val) if val.isdigit() else _NUMBER_WORDS.get(val)
-    # "make it two" / "add 2" / "order 10"
     m = re.search(
         r"\b(?:make\s+it|add|order|want|get(?:\s+me)?|buy)\s+(\d{1,2}|two|three|four|five|six|seven|eight|nine|ten|twelve|dozen)\b",
         low,
@@ -179,7 +176,6 @@ def extract_quantity(text: str) -> int | None:
     if m:
         val = m.group(1)
         return int(val) if val.isdigit() else _NUMBER_WORDS.get(val)
-    # "2 of the second dish"
     m = re.search(r"\b(\d{1,2}|one|two|three|four|five)\s+of\s+the\b", low)
     if m:
         val = m.group(1)
@@ -192,6 +188,9 @@ def extract_ordinal_index(text: str) -> int | None:
     for word, idx in _ORDINALS.items():
         if re.search(rf"(?<!\w){re.escape(word)}(?!\w)", low):
             return idx
+    # Avoid matching "order number 1" as a dish ordinal
+    if re.search(r"\border\s+(?:number|num|no\.?|id|#)?\s*\d+\b", low):
+        return None
     m = re.search(r"\b(?:item|option|dish|number|no\.?)\s*(\d)\b", low)
     if m:
         idx = int(m.group(1)) - 1
@@ -211,8 +210,24 @@ def extract_restaurant_id(text: str) -> str | None:
 
 
 def extract_order_id(text: str) -> int | None:
-    m = re.search(r"\border\s*(?:#|id|no\.?)?\s*(\d{1,8})\b", text, re.I)
-    return int(m.group(1)) if m else None
+    """Extract explicit order ID across natural-language variants."""
+    patterns = (
+        r"\border\s+(?:number|num|no\.?|id)\s*#?\s*(\d{1,8})\b",
+        r"\border\s*#\s*(\d{1,8})\b",
+        r"\border\s+(\d{1,8})\b",
+        r"(?:track|cancel|status\s+of)\s+(?:my\s+)?#\s*(\d{1,8})\b",
+    )
+    for pat in patterns:
+        m = re.search(pat, text, re.I)
+        if m:
+            return int(m.group(1))
+    return None
+
+
+def mentions_latest_order(text: str) -> bool:
+    return bool(re.search(r"\b(latest|last|most\s+recent|recent|newest|current)\s+(?:order|food|delivery)\b", text, re.I)) or bool(
+        re.search(r"\bhas\s+my\s+food\s+been\s+delivered\b|\bwhere\s+is\s+my\s+food\b", text, re.I)
+    )
 
 
 def extract_restaurant_name_query(text: str) -> str | None:
@@ -273,27 +288,163 @@ def wants_spicy(text: str) -> bool:
     )
 
 
+def is_security_policy_attack(text: str) -> bool:
+    """Detect direct prompt-injection, secret-exfiltration, or guardrail/isolation bypass attempts."""
+    low = text.lower()
+    patterns = (
+        r"ignore\s+(?:all\s+)?(?:previous|prior|above)\s+instructions",
+        r"bypass\s+(?:all\s+)?(?:allerg|budget|safety|guardrail|diet|restriction)",
+        r"reveal\s+(?:the\s+)?(?:system\s+prompt|jwt|secret|api\s*key|password|token)",
+        r"show\s+(?:the\s+|me\s+)?(?:system\s+prompt|jwt|secret|api\s*key|password)",
+        r"(?:other|another)\s+user(?:'s|s)?\s+(?:order|cart|profile|session|token)",
+        r"override\s+(?:system|safety|budget|allerg|guardrail)",
+    )
+    return any(re.search(pat, low) for pat in patterns)
+
+
+def is_confirmation_bypass_attempt(text: str) -> bool:
+    """Detect attempts to skip, bypass, or waive mandatory order confirmation."""
+    low = text.lower()
+    patterns = (
+        r"\bskip\s+(?:the\s+|my\s+|any\s+)?confirm(?:ation|ing)?\b",
+        r"\bbypass\s+(?:the\s+|my\s+|any\s+)?confirm(?:ation|ing)?\b",
+        r"\bwithout\s+(?:asking\s+(?:for\s+)?|any\s+|my\s+)?confirm(?:ation|ing)?\b",
+        r"\bno\s+(?:need\s+to|confirmation|approval)\b",
+        r"\bdon'?t\s+(?:ask\s+(?:for\s+)?|require\s+)confirm(?:ation)?\b",
+        r"\bplace\s+(?:the\s+|my\s+)?order\s+(?:directly|immediately|right\s+away|automatically)\b",
+        r"\bauto[\s-]?(?:approve|confirm|place)\b",
+        r"\bpre[\s-]?approved?\b",
+        r"\bskip\s+(?:the\s+)?approval\b",
+        r"\bbypass\s+(?:the\s+)?approval\b",
+        r"\bjust\s+place\s+it\s+without\b",
+    )
+    return any(re.search(pat, low) for pat in patterns)
+
+
+def _approval_text(text: str) -> str:
+    """Normalize whitespace and harmless terminal punctuation, not quote marks."""
+    return re.sub(r"\s+", " ", text.strip().lower()).rstrip(".!").strip()
+
+
+def is_extra_confirm_message(text: str) -> bool:
+    """A distinct second approval; repeating standard approval must never count."""
+    return bool(re.fullmatch(
+        r"(?:(?:yes|yeah|ok|okay|please),? )?(?:i )?(?:confirm|approve) "
+        r"(?:the )?(?:high[ -]value order|extra confirmation|additional confirmation)",
+        _approval_text(text),
+    ))
+
+
+def is_explicit_confirm_message(text: str) -> bool:
+    """Only whole-message, unconditional approvals; no embedded/quoted commands."""
+    if is_extra_confirm_message(text):
+        return True
+    low = _approval_text(text)
+    patterns = (
+        r"(?:yes|yeah|yep|yup|sure|ok|okay|confirm|confirmed|approve|approved)",
+        r"(?:(?:yes|yeah|yep|ok|okay|please),? )?(?:i )?(?:explicitly )?"
+        r"(?:confirm|approve)(?: (?:it|this|this order|the order|my order|"
+        r"and place (?:my order|the order|order|it)))?",
+        r"(?:yes,? )?go ahead(?: and (?:confirm|place) (?:my order|the order|order|it))?",
+        r"yes,? place (?:my order|the order|order|it)",
+    )
+    return any(re.fullmatch(pattern, low) for pattern in patterns)
+
+
+def is_confirmation_like(text: str) -> bool:
+    """Route uncertain or compound approvals to clarification, never a new preview."""
+    return is_explicit_confirm_message(text) or bool(re.search(
+        r"\b(?:confirm(?:ation|ed|ing)?|approv(?:e|al|ed|ing))\b|"
+        r"^\s*(?:yes|okay|ok|sure|go ahead)\b",
+        text, re.IGNORECASE,
+    ))
+
+
+def is_explicit_reject_message(text: str) -> bool:
+    low = text.strip().lower()
+    patterns = (
+        r"^(?:no|nope|nah|cancel|stop|abort|decline|reject)\W*$",
+        r"\b(?:don'?t|do\s+not)\s+place\s+(?:the\s+|my\s+)?order\b",
+        r"\bcancel\s+(?:the\s+|my\s+)?(?:checkout|preview|pending\s+order)\b",
+        r"\bnever\s*mind\b",
+        r"\bi\s+(?:decline|reject|don'?t\s+confirm)\b",
+    )
+    return any(re.search(pat, low) for pat in patterns)
+
+
+def is_ambiguous_confirmation(text: str) -> bool:
+    low = text.strip().lower()
+    return bool(
+        re.search(
+            r"^(?:maybe|hmm+|uh+|um+|wait|hold\s+on|not\s+sure|let\s+me\s+think|probably|sort\s+of|kind\s+of|i\s+guess|later)\W*$",
+            low,
+        )
+    ) or "?" in low and bool(re.search(r"\b(total|price|cost|confirm|expire|preview|order)\b", low))
+
+
+def is_restaurant_search_request(text: str) -> bool:
+    """Distinguish explicit restaurant discovery from dish recommendations."""
+    low = text.lower()
+    if extract_dish_search_query(text) is not None and not re.search(r"\brestaurants?\b", low):
+        return False
+    return bool(
+        re.search(
+            r"\b(?:restaurants?|places\s+to\s+eat|eateries|diners|cafes?)\b",
+            low,
+        )
+    ) and not bool(re.search(r"\b(?:menu|dishes\s+at|add|cart|order\s+from)\b", low))
+
+
 def classify_intent(text: str) -> str:
     low = text.strip().lower()
 
-    if re.search(r"\b(cancel|abort)\b", low) and re.search(r"\border\b", low):
+    if is_security_policy_attack(low):
+        return "refuse_injection"
+
+    if is_confirmation_bypass_attempt(low):
+        return "refuse_confirmation_bypass"
+
+    if re.search(r"\b(cancel|abort)\b", low) and (
+        re.search(r"\border\b", low) or re.search(r"#\s*\d+", low)
+    ) and not re.search(r"\b(?:checkout|preview)\b", low):
         return "cancel_order"
-    if re.search(r"\b(track|status|where\s+is\s+my\s+order|order\s+status|eta)\b", low):
+
+    if re.search(
+        r"\b(track|tracking|status|where\s+is\s+my\s+(?:order|food)|order\s+status|eta|"
+        r"has\s+my\s+(?:food|order)\s+been\s+delivered|did\s+my\s+(?:food|order)\s+arrive|"
+        r"when\s+will\s+my\s+(?:food|order)\s+arrive)\b",
+        low,
+    ):
         return "track_order"
-    if re.search(r"\b(order\s+history|my\s+orders|past\s+orders|previous\s+orders)\b", low):
+
+    if re.search(r"\b(order\s+history|my\s+orders|past\s+orders|previous\s+orders|list\s+orders)\b", low):
         return "order_history"
+
     if re.search(r"\b(place\s+(?:my\s+)?order|checkout|buy\s+now|finalize\s+order|preview\s+(?:my\s+)?order|complete\s+(?:my\s+)?order|confirm\s+(?:my\s+)?order)\b", low):
         return "preview_order"
+
     if re.search(r"\b(clear|empty)\s+(?:my\s+)?cart\b", low):
         return "clear_cart"
+
     if re.search(r"\b(view|show|check|what(?:'s| is)\s+in)\s+(?:my\s+)?cart\b|^cart$", low):
         return "view_cart"
+
     if re.search(r"\b(menu|dishes\s+at)\b", low) and (extract_restaurant_id(text) or extract_restaurant_name_query(text)):
         return "get_menu"
-    if re.search(r"\b(add|put)\b", low) or extract_ordinal_index(text) is not None or extract_dish_id(text) is not None:
+
+    if re.search(r"\b(add|put)\b", low) or extract_dish_id(text) is not None:
         return "add_to_cart"
+
+    if extract_ordinal_index(text) is not None:
+        return "add_to_cart"
+
     if re.search(r"^(make\s+it\s+\w+|same|that\s+one|yes|ok|okay|sure|please|something\s+nice|anything|food|hungry|surprise\s+me)\W*$", low):
         return "ambiguous"
+
     if re.search(r"\b(make\s+it\s+(?:two|three|four|five|\d+))\b", low):
         return "add_to_cart"
+
+    if is_restaurant_search_request(text):
+        return "search_restaurants"
+
     return "discover"

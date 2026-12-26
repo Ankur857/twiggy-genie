@@ -399,6 +399,7 @@ class ChatResponse(BaseModel):
     reply: str
     provider: str
     tool_calls: list[dict[str, Any]] = Field(default_factory=list)
+    restaurants: list[dict[str, Any]] = Field(default_factory=list)
     recommendations: list[dict[str, Any]] = Field(default_factory=list)
     cart: CartResponse | None = None
     order_preview: OrderPreviewResponse | None = None
@@ -406,5 +407,7 @@ class ChatResponse(BaseModel):
     tracking: OrderTrackingResponse | None = None
     requires_clarification: bool = False
     requires_confirmation: bool = False
+    checkout_state: str | None = None
     active_constraints: dict[str, Any] = Field(default_factory=dict)
     guardrail_events: list[dict[str, Any]] = Field(default_factory=list)
+    diagnostics: dict[str, Any] = Field(default_factory=dict)

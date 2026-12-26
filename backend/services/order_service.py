@@ -662,11 +662,398 @@ def track_order(db: Session, user_id: int, order_id: int) -> dict[str, Any]:
         "elapsed_seconds": elapsed_sec,
         "can_cancel": order.status == OrderStatus.PLACED,
         "simulated": True,
+        "simulation_note": (
+            "Order progression and delivery tracking are deterministically simulated "
+            "using elapsed time since placement. No real payment or delivery occurs."
+        ),
         "timeline": timeline,
         "cancelled_at": order.cancelled_at,
         "created_at": order.created_at,
         "updated_at": order.updated_at,
     }
+
+
+def _get_locked_preview_by_id(
+    db: Session,
+    user_id: int,
+    preview_id: int,
+) -> OrderPreview:
+    preview = db.scalar(
+        select(OrderPreview)
+        .where(OrderPreview.id == preview_id)
+        .with_for_update()
+        .execution_options(populate_existing=True)
+    )
+    if preview is None:
+        raise OrderError("Pending order preview not found", 404, code="PREVIEW_NOT_FOUND")
+    if preview.user_id != user_id:
+        raise OrderError("Order preview does not belong to this user", 403, code="TOKEN_OWNER_MISMATCH")
+    return preview
+
+
+def get_preview_status_for_session(
+    db: Session,
+    user_id: int,
+    preview_id: int,
+) -> dict[str, Any] | None:
+    """Return safe, token-free status metadata for a session's pending OrderPreview."""
+    preview = db.scalar(
+        select(OrderPreview)
+        .where(OrderPreview.id == preview_id, OrderPreview.user_id == user_id)
+        .execution_options(populate_existing=True)
+    )
+    if preview is None:
+        return None
+
+    now = _utcnow()
+    expires_at = _as_utc(preview.expires_at)
+    expired = expires_at is not None and now >= expires_at
+    consumed = preview.consumed_at is not None
+
+    if consumed and preview.order_id is not None:
+        checkout_state = "placed"
+    elif consumed:
+        checkout_state = "consumed"
+    elif expired:
+        checkout_state = "expired"
+    elif preview.requires_extra_confirmation and preview.approved_at is not None and preview.extra_approved_at is None:
+        checkout_state = "awaiting_extra_confirmation"
+    elif preview.approved_at is not None and (not preview.requires_extra_confirmation or preview.extra_approved_at is not None):
+        checkout_state = "approved"
+    else:
+        checkout_state = "awaiting_confirmation"
+
+    return {
+        "preview_id": preview.id,
+        "restaurant_id": preview.restaurant_id,
+        "cart_fingerprint": preview.cart_fingerprint,
+        "subtotal": preview.subtotal,
+        "delivery_fee": preview.delivery_fee,
+        "total": preview.total,
+        "requires_extra_confirmation": preview.requires_extra_confirmation,
+        "approved": preview.approved_at is not None,
+        "extra_approved": preview.extra_approved_at is not None,
+        "approved_at": preview.approved_at,
+        "extra_approved_at": preview.extra_approved_at,
+        "consumed": consumed,
+        "expired": expired,
+        "order_id": preview.order_id,
+        "expires_at": preview.expires_at,
+        "checkout_state": checkout_state,
+    }
+
+
+def _build_preview_summary_without_token(
+    db: Session,
+    user_id: int,
+    preview: OrderPreview,
+) -> dict[str, Any]:
+    """Serialize an existing preview for display WITHOUT exposing confirmation_token."""
+    cart_resp = None
+    cart = get_cart(db, user_id)
+    if cart is not None and cart.items:
+        from services.cart_service import build_cart_response
+        cart_resp = build_cart_response(cart, db=db)
+    return {
+        "preview_id": preview.id,
+        "confirmation_token": "",  # Never leak raw token into chat/LLM context
+        "cart": cart_resp or {
+            "cart_id": None,
+            "restaurant_id": preview.restaurant_id,
+            "restaurant_name": None,
+            "restaurant_city": None,
+            "restaurant_is_open": None,
+            "items": [],
+            "total_items": 0,
+            "subtotal": preview.subtotal or 0,
+            "delivery_fee": preview.delivery_fee or 0,
+            "total": preview.total,
+            "warnings": [],
+        },
+        "requires_confirmation": True,
+        "requires_extra_confirmation": preview.requires_extra_confirmation,
+        "approved": preview.approved_at is not None,
+        "extra_approved": preview.extra_approved_at is not None,
+        "approved_at": preview.approved_at,
+        "extra_approved_at": preview.extra_approved_at,
+        "consumed": preview.consumed_at is not None,
+        "expires_at": preview.expires_at,
+        "approval_url": None,
+        "constraints_applied": preview.constraints_json or {},
+        "message": (
+            f"Pending Order Preview #{preview.id} for Rs. {preview.total} awaits explicit approval."
+        ),
+    }
+
+
+def decline_preview_by_id(db: Session, user_id: int, preview_id: int) -> bool:
+    """Invalidate a declined preview, including its original approval token."""
+    try:
+        lock_user(db, user_id)
+        preview = _get_locked_preview_by_id(db, user_id, preview_id)
+        if preview.consumed_at is not None:
+            db.rollback()
+            return False
+        preview.consumed_at = _utcnow()
+        db.commit()
+        return True
+    except Exception:
+        db.rollback()
+        raise
+
+
+def confirm_preview_by_id(
+    db: Session,
+    user_id: int,
+    preview_id: int,
+    *,
+    confirm: bool = True,
+    request_constraints: dict[str, Any] | Any | None = None,
+) -> dict[str, Any]:
+    """Trusted server-side approval path for authenticated interactive human chat sessions.
+
+    Must ONLY be invoked when JWT claims confirm an interactive user session (scope == 'user').
+    """
+    if not confirm:
+        raise OrderError("Explicit user approval (confirm=true) is required", 400, code="APPROVAL_DECLINED")
+    try:
+        lock_user(db, user_id)
+        preview = _get_locked_preview_by_id(db, user_id, preview_id)
+        _verify_preview_still_valid(db, user_id, preview, request_constraints)
+
+        now = _utcnow()
+        if preview.approved_at is None:
+            preview.approved_at = now
+        db.commit()
+        db.refresh(preview)
+
+        ready_to_place = (
+            preview.approved_at is not None
+            and (not preview.requires_extra_confirmation or preview.extra_approved_at is not None)
+        )
+        return {
+            "preview_id": preview.id,
+            "approved": True,
+            "requires_extra_confirmation": preview.requires_extra_confirmation,
+            "extra_approved": preview.extra_approved_at is not None,
+            "approved_at": preview.approved_at,
+            "extra_approved_at": preview.extra_approved_at,
+            "expires_at": preview.expires_at,
+            "total": preview.total,
+            "ready_to_place": ready_to_place,
+            "message": (
+                "Order confirmed and ready to place."
+                if ready_to_place
+                else (
+                    f"Standard confirmation recorded. This order exceeds Rs. {HIGH_VALUE_THRESHOLD}; "
+                    "please provide additional high-value confirmation before placing."
+                )
+            ),
+        }
+    except Exception:
+        db.rollback()
+        raise
+
+
+def confirm_preview_extra_by_id(
+    db: Session,
+    user_id: int,
+    preview_id: int,
+    *,
+    confirm: bool = True,
+    request_constraints: dict[str, Any] | Any | None = None,
+) -> dict[str, Any]:
+    """Trusted server-side extra high-value confirmation for authenticated human chat sessions."""
+    if not confirm:
+        raise OrderError(
+            "Explicit extra confirmation (confirm=true) is required for high-value orders",
+            400,
+            code="EXTRA_APPROVAL_DECLINED",
+        )
+    try:
+        lock_user(db, user_id)
+        preview = _get_locked_preview_by_id(db, user_id, preview_id)
+        _verify_preview_still_valid(db, user_id, preview, request_constraints)
+
+        if not preview.requires_extra_confirmation:
+            raise OrderError(
+                "This order does not require extra high-value confirmation",
+                400,
+                code="EXTRA_CONFIRMATION_NOT_REQUIRED",
+            )
+        if preview.approved_at is None:
+            raise OrderError(
+                "Complete standard order confirmation before extra high-value confirmation",
+                409,
+                code="CONFIRMATION_REQUIRED",
+            )
+
+        now = _utcnow()
+        if preview.extra_approved_at is None:
+            preview.extra_approved_at = now
+        db.commit()
+        db.refresh(preview)
+
+        return {
+            "preview_id": preview.id,
+            "approved": True,
+            "requires_extra_confirmation": True,
+            "extra_approved": True,
+            "approved_at": preview.approved_at,
+            "extra_approved_at": preview.extra_approved_at,
+            "expires_at": preview.expires_at,
+            "total": preview.total,
+            "ready_to_place": True,
+            "message": "Extra high-value confirmation recorded. Order is ready to place.",
+        }
+    except Exception:
+        db.rollback()
+        raise
+
+
+def place_order_by_preview_id(
+    db: Session,
+    user_id: int,
+    preview_id: int,
+    idempotency_key: str,
+    *,
+    notes: str | None = None,
+    request_constraints: dict[str, Any] | Any | None = None,
+) -> dict[str, Any]:
+    """Atomically place an already-approved order referenced by server-side preview_id."""
+    clean_key = idempotency_key.strip()
+    if len(clean_key) < 8:
+        raise OrderError("Idempotency key must be at least 8 characters", 400, code="INVALID_IDEMPOTENCY_KEY")
+
+    try:
+        lock_user(db, user_id)
+
+        preview = _get_locked_preview_by_id(db, user_id, preview_id)
+
+        # Idempotent replay check: the key must belong to this same preview.
+        existing_order = db.scalar(
+            select(Order).where(
+                Order.user_id == user_id,
+                Order.idempotency_key == clean_key,
+            )
+        )
+        if existing_order is not None:
+            if preview.order_id != existing_order.id:
+                raise OrderError("Idempotency key belongs to another preview", 409, code="IDEMPOTENCY_KEY_CONFLICT")
+            _advance_order_status(existing_order)
+            db.commit()
+            return _serialize_order(existing_order)
+
+        # If already consumed into a real order for this user, return existing order idempotently
+        if preview.consumed_at is not None and preview.order_id is not None:
+            linked_order = db.scalar(
+                select(Order).where(Order.id == preview.order_id, Order.user_id == user_id)
+            )
+            if linked_order is not None:
+                _advance_order_status(linked_order)
+                db.commit()
+                return _serialize_order(linked_order)
+
+        cart, cart_response, merged_req, constraints_fp = _verify_preview_still_valid(
+            db, user_id, preview, request_constraints
+        )
+
+        if preview.approved_at is None:
+            raise OrderError(
+                "Order has not been explicitly approved by the user.",
+                409,
+                code="CONFIRMATION_REQUIRED",
+            )
+        if preview.requires_extra_confirmation and preview.extra_approved_at is None:
+            raise OrderError(
+                f"Orders above Rs. {HIGH_VALUE_THRESHOLD} require additional high-value confirmation.",
+                409,
+                code="EXTRA_CONFIRMATION_REQUIRED",
+            )
+
+        rest_id = cart_response["restaurant_id"]
+        restaurant = db.scalar(
+            select(Restaurant)
+            .where(Restaurant.id == rest_id)
+            .execution_options(populate_existing=True)
+        )
+        if restaurant is None or not restaurant.is_open:
+            raise OrderError(
+                "Restaurant is currently closed and cannot accept orders.",
+                409,
+                code="RESTAURANT_CLOSED",
+            )
+
+        now = _utcnow()
+        request_hash = generate_request_hash(
+            preview.token_hash,
+            notes=notes,
+            constraints_fingerprint=preview.preferences_fingerprint or constraints_fp,
+        )
+        est_prep = max((item["prep_minutes"] or 20) for item in cart_response["items"])
+
+        order = Order(
+            user_id=user_id,
+            restaurant_id=restaurant.id,
+            restaurant_name=restaurant.name,
+            status=OrderStatus.PLACED,
+            subtotal=cart_response["subtotal"],
+            delivery_fee=cart_response["delivery_fee"],
+            total=cart_response["total"],
+            idempotency_key=clean_key,
+            request_hash=request_hash,
+            constraints_json=merged_req,
+            estimated_prep_minutes=est_prep,
+            notes=notes.strip() if notes else None,
+            created_at=now,
+            updated_at=now,
+            placed_at=now,
+        )
+        db.add(order)
+        db.flush()
+
+        for item in cart_response["items"]:
+            db.add(
+                OrderItem(
+                    order_id=order.id,
+                    dish_id=item["dish_id"],
+                    dish_name=item["dish_name"],
+                    quantity=item["quantity"],
+                    unit_price=item["unit_price"],
+                    item_total=item["item_total"],
+                )
+            )
+
+        preview.consumed_at = now
+        preview.order_id = order.id
+
+        cart.items.clear()
+        cart.updated_at = now
+
+        db.commit()
+        db.refresh(order)
+        return _serialize_order(order)
+    except IntegrityError as exc:
+        db.rollback()
+        existing = db.scalar(
+            select(Order).where(
+                Order.user_id == user_id,
+                Order.idempotency_key == clean_key,
+            )
+        )
+        if existing is not None:
+            linked = db.get(OrderPreview, preview_id)
+            if linked is not None and linked.user_id == user_id and linked.order_id == existing.id:
+                return _serialize_order(existing)
+            raise OrderError("Idempotency key belongs to another preview", 409, code="IDEMPOTENCY_KEY_CONFLICT") from exc
+        raise OrderError(
+            "Concurrent order conflict detected. Please retry with the same idempotency key.",
+            409,
+            code="ORDER_CONFLICT",
+        ) from exc
+    except Exception:
+        db.rollback()
+        raise
 
 
 def cancel_order(

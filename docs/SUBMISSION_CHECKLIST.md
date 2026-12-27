@@ -20,7 +20,7 @@
 | Installation documentation | ✅ Ready | [README](../README.md) and [Deployment Guide](DEPLOYMENT.md) |
 | Environment examples | ✅ Ready | Backend and frontend `.env.example` contain placeholders only |
 | Secret exposure check | ✅ Ready | No tracked real secrets; `backend/.env` is ignored |
-| Complete Git history scan | ✅ Passed | 17 commits / 728 file snapshots scanned; 0 actual secret candidates |
+| Complete Git history scan | ✅ Passed | 17 commits / 728 snapshots, 185 Git blobs, and 34 unreachable blobs scanned; 0 actual secret candidates |
 | Backend tests | ✅ Passed | 26/26 pytest tests |
 | Evaluation script | ✅ Passed | 46/46 cases: 40 official + 6 adversarial |
 | Frontend type check | ✅ Passed | `npx tsc --noEmit` |
@@ -34,6 +34,53 @@
 | Delivery ETA travel calculation | ⚠️ Gap | Dataset requirement specifies prep + travel from restaurant coordinates to user address; current tracking uses prep + fixed 15-minute simulated travel |
 | Next.js workspace-root warning | ✅ Fixed | `outputFileTracingRoot` set to frontend directory; build warning removed |
 | Simulated payment/delivery | ⚠️ Documented | No real payment or courier dispatch; tracking and ETA are deterministic simulation |
+
+## Final PASS/FAIL Report
+
+| Submission requirement | Result | Evidence |
+|---|---|---|
+| Repository is public | PASS | GitHub repository `Ankur857/twiggy-genie` reports `visibility: public` |
+| Root `README.md` exists | PASS | Repository root README verified |
+| Root `ARCHITECTURE.md` exists | PASS | Repository root architecture document verified |
+| README setup instructions | PASS | Local backend/frontend/Docker setup documented |
+| README environment examples | PASS | Backend/frontend `.env.example` files documented and verified |
+| README test access instructions | PASS | `/auth` registration instructions and isolated test-account guidance documented |
+| README feature status | PASS | Feature and verified-result status documented |
+| README AI usage log | PASS | Entire development lifecycle documented with honest limitations |
+| Architecture diagrams | PASS | Overall, order, MCP, and guardrail Mermaid diagrams present |
+| Architecture data model | PASS | PostgreSQL models and relationships documented |
+| Architecture trade-offs | PASS | Shared services, row locks, deterministic guardrails, MCP statelessness, and simulation trade-offs documented |
+| Eight MCP tools preserved | PASS | Exact names verified in `backend/mcp_server.py` and MCP tests |
+| API endpoints preserved | PASS | Auth, users, cart, orders, eval, chat, restaurant/menu, health, meta, and `/mcp` routes verified |
+| `.mcp.json` header | PASS | Authorization is exactly `Bearer ${TWIGGY_MCP_TOKEN}` and contains no token |
+| Live frontend accessible | PASS | `https://twiggy-genie-lemon-zeta.vercel.app` returned HTTP 200 |
+| Live backend accessible | PASS | `https://twiggy-genie-backend-i7z5.onrender.com/health` returned HTTP 200 |
+| Live MCP authentication enforced | PASS | `/mcp` returned HTTP 401 without a Bearer token |
+| Complete Git history secret scan | PASS | All 17 commits / 728 snapshots, 185 Git blobs, and 34 unreachable blobs scanned; 0 actual secret candidates |
+| Deployment settings review | PASS | Render free-plan spin-down, usage limits, and 30-day free database expiry identified; public endpoint cannot confirm account plan or database creation date |
+| Final documentation commit | PASS | Documentation-only commit prepared; no push performed |
+
+## Deployment Availability Review Through 31 January 2027
+
+Live endpoints were accessible on 2026-12-27. The public endpoint cannot
+confirm the authenticated Render/Vercel account plan or database creation date.
+
+Potential availability risks:
+
+- Render free web services spin down after 15 minutes of inactivity and may take
+  about one minute to spin up.
+- Render free web services are subject to monthly instance-hour and bandwidth
+  limits; exceeding them can suspend the service.
+- Render free PostgreSQL databases expire 30 days after creation and have a
+  14-day upgrade grace period.
+- Render may restart free services or perform database maintenance.
+- Vercel's production deployment was reachable on the verification date;
+  account/billing continuity cannot be proven from a public URL.
+
+The repository settings do not contain a deployment expiry. The deployment
+owner must verify the Render database plan/creation date and account billing
+before 31 January 2027. No production database or deployment settings were
+modified.
 
 ## Eight MCP Tools
 

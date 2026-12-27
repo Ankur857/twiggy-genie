@@ -110,12 +110,15 @@ No real payment or delivery occurred.
 
 ## 6.1 Complete Git History Secret Scan
 
-A targeted scan covered every commit reachable from all refs:
+A targeted scan covered every commit reachable from all refs and every Git
+object present in the repository:
 
 - Commits scanned: `17`
 - File snapshots scanned: `728`
+- All Git blobs scanned: `185`
+- Unreachable blobs also scanned: `34`
 - Actual secret candidates: `0`
-- Tracked `.env` files found in history: `0`
+- Committed `.env` files found in reachable history: `0`
 - Only `backend/.env.example` and `frontend/.env.example` appeared as
   environment files, and their values are placeholders.
 - No actual bearer token, private key, database credential, JWT secret,

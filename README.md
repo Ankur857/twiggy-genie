@@ -245,17 +245,18 @@ not end-to-end tested and is not claimed as passed.
 
 ## AI Usage Log
 
-This log records assistance that is verifiable from this repository session:
+This log covers the entire project development lifecycle and distinguishes
+documented assistance from claims that were verified in this repository.
 
-| Assistant | Use | Verified status |
+| Assistant | Development lifecycle contribution | Verification status |
 |---|---|---|
-| ChatGPT | No ChatGPT session or repository contribution was recorded or verified in this worktree. | No contribution claimed |
-| Claude Code | No Claude Code session or repository contribution was recorded or verified in this worktree. | No contribution claimed |
-| GitHub Copilot | Repository inspection, documentation/configuration edits, test execution, PostgreSQL isolation checks, browser E2E, and final submission auditing. | Used in this worktree |
+| ChatGPT | Architecture planning, step-by-step development guidance, code review, debugging, conversational checkout fixes, deployment troubleshooting, MCP integration guidance, and submission review. | Documented project assistance; repository contribution was not independently reconstructed from chat transcripts |
+| Claude Code | MCP connection configuration and authentication diagnostics. Full end-to-end ordering could not be verified because authentication issues prevented a complete run. | MCP configuration/authentication assistance documented; full ordering not claimed |
+| GitHub Copilot | Implementation assistance, debugging, documentation, automated testing, PostgreSQL concurrency testing, repository audits, and successful external MCP-based ordering. | Verified in this worktree and recorded test/browser/MCP evidence |
 
 AI assistance did not replace validation. Test output, build output, database
-queries, browser observations, and secret-history scans are recorded separately
-in the test report.
+queries, browser observations, live endpoint checks, and secret-history scans
+are recorded separately in the test report.
 
 ---
 

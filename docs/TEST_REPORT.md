@@ -66,6 +66,30 @@ Result: **36 passed, 0 failed, 0 skipped** (28.15s) against an isolated temporar
   - `POST /api/eval/token` with the official body → `200`
   - The direct Render deployment already accepts the public contract without
     a custom secret header.
+
+## 2.1 Public Live Smoke
+
+Command:
+```powershell
+$env:TWIGGY_PUBLIC_URL = "https://twiggy-genie-backend-i7z5.onrender.com"
+backend\.venv\Scripts\python.exe evaluation\live_smoke.py
+```
+
+Result: **PASS** against the direct Render backend:
+- Fresh evaluation token without a custom header
+- Exact eight MCP tools
+- Explicit standard confirmation
+- High-value extra confirmation
+- Duplicate placement with the same idempotency key
+- Tracking and cancellation
+
+Submitted Vercel URL smoke:
+- `POST /api/eval/token` → `200`
+- Authenticated `POST /mcp` initialize → `405`
+- Result: **FAIL** for the current public Vercel deployment. The repository
+  contains middleware to proxy POST `/mcp`, but the submitted Vercel URL still
+  serves the old frontend behavior. A Vercel deployment/credential action is
+  required outside this repository change.
 - `alembic upgrade head` and the previously documented FastAPI/PostgreSQL
   smoke test were not re-run in this audit; their earlier evidence remains
   separate from the current results above.

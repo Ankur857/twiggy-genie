@@ -24,7 +24,7 @@
 | Official evaluator contract | ✅ Passed | Public POST `/api/eval/token` accepts the official profile, returns top-level `token`, creates fresh isolated users, and requires no custom header |
 | Eggetarian preference | ✅ Passed | Egg dishes allowed; meat rejected; unsupported diets return 422 |
 | MCP confirmation alias | ✅ Passed | `preview_order` returns `confirmation_id`; `place_order` accepts `confirmation_id` and `confirmation_token` |
-| Vercel proxy configuration | ✅ Prepared | `frontend/vercel.json` rewrites `/api/eval/token`, `/mcp`, and `/mcp/` to Render |
+| Vercel proxy configuration | ✅ Prepared | `frontend/vercel.json` rewrites evaluator APIs; `frontend/src/middleware.ts` proxies authenticated POST `/mcp` |
 | Backend tests | ✅ Passed | 36/36 pytest tests |
 | Evaluation script | ✅ Passed | 46/46 cases: 40 official + 6 adversarial |
 | Frontend type check | ✅ Passed | `npx tsc --noEmit` |
@@ -60,7 +60,7 @@
 | Live frontend accessible | PASS | `https://twiggy-genie-lemon-zeta.vercel.app` returned HTTP 200 |
 | Live backend accessible | PASS | `https://twiggy-genie-backend-i7z5.onrender.com/health` returned HTTP 200 |
 | Live MCP authentication enforced | PASS | `/mcp` returned HTTP 401 without a Bearer token |
-| Public Vercel evaluator/MCP proxy | FAIL (current deployment) | Public Vercel `/api/eval/token` returned 404 and `/mcp` returned 405; repository proxy configuration is prepared but not deployed |
+| Public Vercel evaluator/MCP proxy | ⚠️ Partial | Public Vercel `/api/eval/token` returned 200; authenticated `/mcp` returned 405. Repository middleware is prepared, but the submitted deployment has not picked it up |
 | Complete Git history secret scan | PASS | All 17 commits / 728 snapshots, 185 Git blobs, and 34 unreachable blobs scanned; 0 actual secret candidates |
 | Deployment settings review | PASS | Render free-plan spin-down, usage limits, and 30-day free database expiry identified; public endpoint cannot confirm account plan or database creation date |
 | Final documentation commit | PASS | Documentation-only commit prepared; no push performed |

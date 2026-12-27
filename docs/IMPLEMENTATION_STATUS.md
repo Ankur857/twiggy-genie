@@ -33,5 +33,5 @@
 | PostgreSQL concurrency | Separate test DB: 4 concurrent attempts created one order |
 | Empty database migration | Alembic head `0001_complete_schema`, complete required tables created |
 | Browser E2E | Registration/login, search, cart, confirmation, placement, tracking passed |
-| MCP configuration | `.mcp.json` contains only `${env:TWIGGY_MCP_TOKEN}` |
+| MCP configuration | `.mcp.json` contains only `${TWIGGY_MCP_TOKEN}` |
 | Next.js workspace-root warning | Fixed with `outputFileTracingRoot` |

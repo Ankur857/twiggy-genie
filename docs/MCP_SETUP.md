@@ -34,7 +34,7 @@ The repository root [`.mcp.json`](../.mcp.json) contains:
       "type": "http",
       "url": "https://twiggy-genie-backend-i7z5.onrender.com/mcp",
       "headers": {
-        "Authorization": "Bearer ${env:TWIGGY_MCP_TOKEN}"
+        "Authorization": "Bearer ${TWIGGY_MCP_TOKEN}"
       },
       "tools": [
         "*"
@@ -45,7 +45,8 @@ The repository root [`.mcp.json`](../.mcp.json) contains:
 ```
 
 The configuration uses Streamable HTTP and resolves the Bearer token from the
-`TWIGGY_MCP_TOKEN` environment variable. It contains no token and is safe to
+`TWIGGY_MCP_TOKEN` environment variable using the tested
+`${TWIGGY_MCP_TOKEN}` syntax. It contains no token and is safe to
 commit.
 
 VS Code discovers the server from `.mcp.json` at the repository root. The

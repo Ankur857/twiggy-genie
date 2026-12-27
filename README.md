@@ -28,6 +28,27 @@ Verified on 2026-12-27:
 
 ---
 
+## Test Login
+
+For a verified isolated test account, use the deployed frontend's
+`/auth` page:
+
+1. Open https://twiggy-genie-lemon-zeta.vercel.app/auth.
+2. Select **Register**.
+3. Enter a name, a unique email address, and a password of at least 8 characters.
+4. Select **Create account**. The UI signs in the new account automatically.
+
+The browser E2E flow was verified on 2026-12-27 against an isolated PostgreSQL
+database: registration, login, search, cart, explicit confirmation, placement,
+and tracking all passed. The temporary test account and database were removed
+after verification.
+
+No shared demo credentials are published. For a local isolated test, create
+your own account through `/auth` after configuring a separate test database.
+Do not reuse production credentials for test or evaluation.
+
+---
+
 ## Features
 
 - **Official dataset intact**: 120 restaurants (`R001`–`R120`), 3,000 dishes (`D0001`–`D3000`), 6 cities, 40 evaluation intents
@@ -111,7 +132,7 @@ GitHub Copilot ────> /mcp (Bearer JWT) ──> shared service layer ─�
 LangGraph agent ───> REST/chat service ──> shared service layer ──> PostgreSQL
 ```
 
-See [Architecture](docs/ARCHITECTURE.md) for the detailed trust boundaries,
+See [Architecture](ARCHITECTURE.md) for the detailed trust boundaries,
 order sequence, MCP request flow, and guardrail flow.
 
 ---
@@ -222,8 +243,25 @@ not end-to-end tested and is not claimed as passed.
 
 ---
 
+## AI Usage Log
+
+This log records assistance that is verifiable from this repository session:
+
+| Assistant | Use | Verified status |
+|---|---|---|
+| ChatGPT | No ChatGPT session or repository contribution was recorded or verified in this worktree. | No contribution claimed |
+| Claude Code | No Claude Code session or repository contribution was recorded or verified in this worktree. | No contribution claimed |
+| GitHub Copilot | Repository inspection, documentation/configuration edits, test execution, PostgreSQL isolation checks, browser E2E, and final submission auditing. | Used in this worktree |
+
+AI assistance did not replace validation. Test output, build output, database
+queries, browser observations, and secret-history scans are recorded separately
+in the test report.
+
+---
+
 ## Documentation Index
 
+- [Root Architecture](ARCHITECTURE.md)
 - [Architecture](docs/ARCHITECTURE.md)
 - [API Documentation](docs/API_DOCUMENTATION.md)
 - [MCP Setup Guide](docs/MCP_SETUP.md)

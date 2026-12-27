@@ -14,12 +14,13 @@
 | Deterministic guardrails | ✅ Ready | Diet, Jain, allergens, vegan uncertainty, spice, prep, budget, closed restaurants |
 | Order confirmation and placement | ✅ Ready | Preview, human approval, high-value approval, atomic placement, idempotency |
 | MCP server | ✅ Ready | Official Python MCP SDK, Streamable HTTP, Bearer auth, exactly eight tools |
-| GitHub Copilot MCP integration | ✅ Verified | `.mcp.json` uses only `${env:TWIGGY_MCP_TOKEN}`; server discovery and eight tools were previously verified |
+| GitHub Copilot MCP integration | ✅ Verified | `.mcp.json` uses only `${TWIGGY_MCP_TOKEN}`; server discovery and eight tools were previously verified |
 | Live deployment URLs | ✅ Verified | Frontend `200`, backend `/health` `200`, unauthenticated `/mcp` `401` |
 | Architecture documentation | ✅ Ready | [Architecture](ARCHITECTURE.md) |
 | Installation documentation | ✅ Ready | [README](../README.md) and [Deployment Guide](DEPLOYMENT.md) |
 | Environment examples | ✅ Ready | Backend and frontend `.env.example` contain placeholders only |
 | Secret exposure check | ✅ Ready | No tracked real secrets; `backend/.env` is ignored |
+| Complete Git history scan | ✅ Passed | 17 commits / 728 file snapshots scanned; 0 actual secret candidates |
 | Backend tests | ✅ Passed | 26/26 pytest tests |
 | Evaluation script | ✅ Passed | 46/46 cases: 40 official + 6 adversarial |
 | Frontend type check | ✅ Passed | `npx tsc --noEmit` |

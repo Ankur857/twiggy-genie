@@ -102,11 +102,27 @@ No real payment or delivery occurred.
 ## 6. MCP Configuration and Next.js Warning
 
 - `.mcp.json` parsed successfully.
-- Authorization is exactly `Bearer ${env:TWIGGY_MCP_TOKEN}`.
+- Authorization is exactly `Bearer ${TWIGGY_MCP_TOKEN}`.
 - No actual authentication token was present.
 - `frontend/next.config.mjs` now sets `outputFileTracingRoot` to the frontend
   directory.
 - `npm run build` completed without the previous workspace-root warning.
+
+## 6.1 Complete Git History Secret Scan
+
+A targeted scan covered every commit reachable from all refs:
+
+- Commits scanned: `17`
+- File snapshots scanned: `728`
+- Actual secret candidates: `0`
+- Tracked `.env` files found in history: `0`
+- Only `backend/.env.example` and `frontend/.env.example` appeared as
+  environment files, and their values are placeholders.
+- No actual bearer token, private key, database credential, JWT secret,
+  provider API key, or evaluation API key was found.
+
+The scan reported paths and classifications only; secret values were never
+printed.
 
 ## 7. Frontend Production Build
 

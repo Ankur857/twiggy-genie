@@ -4,7 +4,7 @@
       "type": "http",
       "url": "https://twiggy-genie-backend-i7z5.onrender.com/mcp",
       "headers": {
-        "Authorization": "Bearer ${env:TWIGGY_MCP_TOKEN}"
+        "Authorization": "Bearer ${TWIGGY_MCP_TOKEN}"
       },
       "tools": [
         "*"

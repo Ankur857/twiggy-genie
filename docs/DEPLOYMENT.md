@@ -1,6 +1,17 @@
 # Twiggy Genie — Deployment Guide
 
-> **Deployment Status:** Containerization, environment templates, migrations, healthchecks, and CI are **complete and ready**. Live cloud deployment was **not executed** because no cloud hosting credentials or accounts were provided.
+> **Deployment Status:** The live frontend, backend, and MCP endpoint are verified.
+
+## Verified Live URLs
+
+- Frontend: https://twiggy-genie-lemon-zeta.vercel.app
+- Backend API: https://twiggy-genie-backend-i7z5.onrender.com
+- MCP endpoint: https://twiggy-genie-backend-i7z5.onrender.com/mcp
+
+Verified on 2026-12-27:
+- Frontend HTTP `200`
+- Backend `GET /health` HTTP `200`
+- MCP endpoint without a Bearer token HTTP `401`
 
 ## Included Deployment Artifacts
 - `backend/Dockerfile` — Python 3.12-slim production image running `alembic upgrade head && python seed.py && uvicorn main:app`
@@ -46,4 +57,5 @@ Provision PostgreSQL 15/16 (Neon, Supabase, Render, Railway, or AWS RDS) with pe
 - Environment variable: `NEXT_PUBLIC_API_URL=https://your-backend.example.com`
 
 ### 4. Verify Deployed MCP Endpoint
-Point external MCP clients to `https://your-backend.example.com/mcp` with `Authorization: Bearer <token>`.
+Point external MCP clients to `https://twiggy-genie-backend-i7z5.onrender.com/mcp`
+with `Authorization: Bearer <token>`.

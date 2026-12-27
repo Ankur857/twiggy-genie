@@ -14,8 +14,8 @@
 | Failed | **0** |
 | Skipped | **0** |
 | Overall pass rate | **100.0%** |
-| Average end-to-end latency | **189.3 ms** |
-| Maximum latency | **333.7 ms** |
+| Average end-to-end latency | **285.1 ms** |
+| Maximum latency | **491.3 ms** |
 | Token usage | N/A (offline deterministic mode) |
 
 ## Official Intent Coverage (40 / 40)
@@ -44,5 +44,5 @@ All 40 sample intents across Bengaluru, Mumbai, Delhi, Hyderabad, Chennai, and P
 ## Reproduce
 
 ```powershell
-backend\venv\Scripts\python.exe evaluation\run_eval.py
+backend\.venv\Scripts\python.exe evaluation\run_eval.py
 ```

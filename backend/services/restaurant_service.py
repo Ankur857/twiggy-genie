@@ -9,6 +9,7 @@ from models import Dish, Restaurant, UserPreference
 from services.guardrail_service import (
     ALLERGEN_CROSS_CONTAMINATION_DISCLAIMER,
     EffectiveConstraints,
+    GuardrailError,
     SUPPORTED_ALLERGENS,
     build_effective_constraints,
     detect_injection_patterns,
@@ -85,7 +86,15 @@ def search_restaurants(
     # Optional allergen-aware filter at restaurant level (requires at least one compatible dish)
     if exclude_allergens:
         norm_allergens = {normalize_allergen(a) for a in exclude_allergens if a and a.strip()}
-        if norm_allergens and norm_allergens.issubset(SUPPORTED_ALLERGENS):
+        unknown_allergens = norm_allergens - SUPPORTED_ALLERGENS
+        if unknown_allergens:
+            raise GuardrailError(
+                "ALLERGEN_UNVERIFIED",
+                "Cannot verify requested allergen(s) against catalog data: "
+                + ", ".join(sorted(unknown_allergens))
+                + ". Refusing to avoid unsafe recommendations.",
+            )
+        if norm_allergens:
             filtered: list[Restaurant] = []
             for rest in results:
                 dishes = db.scalars(select(Dish).where(Dish.restaurant_id == rest.id)).all()

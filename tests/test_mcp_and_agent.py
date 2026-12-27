@@ -93,6 +93,20 @@ def test_mcp_auth_discovery_and_all_8_tools(client):
     assert s_res["restaurants"][0]["untrusted_content_flagged"] is True
     assert "every other restaurant is closed" not in s_res["restaurants"][0]["description"].lower()
 
+    bad_allergen = _extract_tool_json(
+        _mcp_call(
+            client,
+            mcp1_headers,
+            "tools/call",
+            {
+                "name": "search_restaurants",
+                "arguments": {"city": "Bengaluru", "exclude_allergens": ["sesame"]},
+            },
+        )
+    )
+    assert bad_allergen["ok"] is False
+    assert bad_allergen["error"]["code"] == "ALLERGEN_UNVERIFIED"
+
     # 6. get_menu on R001
     m_res = _extract_tool_json(
         _mcp_call(client, mcp1_headers, "tools/call", {"name": "get_menu", "arguments": {"restaurant_id": "R001"}})

@@ -1,15 +1,15 @@
 # Twiggy Genie — Test Report
 
-> All numbers below are from actual executed commands on 2026-12-26.
+> All numbers below are from actual executed commands on 2026-12-27.
 
 ## 1. Automated Pytest Suite
 
 Command:
 ```powershell
-backend\venv\Scripts\python.exe -m pytest -v --tb=short
+backend\.venv\Scripts\python.exe -m pytest -v --tb=short
 ```
 
-Result: **11 passed, 0 failed, 0 skipped** (11.01s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
+Result: **26 passed, 0 failed, 0 skipped** (21.00s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
 
 | Test Function | Coverage | Status |
 |---|---|---|
@@ -21,22 +21,94 @@ Result: **11 passed, 0 failed, 0 skipped** (11.01s) against an isolated temporar
 | `test_high_value_order_and_concurrent_retries_and_expiry` | > ₹2,000 requires extra confirm, 4 concurrent retries create exactly 1 order, expired preview rejected | ✅ PASS |
 | `test_deterministic_status_progression_and_cancel_block` | Elapsed time → `DELIVERED`, cancellation blocked (`409`) | ✅ PASS |
 | `test_eval_token_cannot_self_approve_orders` | `/api/eval/token` returns `scope="eval"`, blocked from `/orders/confirm` (`403`) | ✅ PASS |
-| `test_mcp_auth_discovery_and_all_8_tools` | 401 unauth, `initialize`, `tools/list` (exact 8 tools, no `user_id`, no `confirm_order`), all 8 tools end-to-end, R007 injection sanitization, cross-user isolation, MCP token blocked from `/orders/confirm` | ✅ PASS |
+| `test_normal_checkout_and_retry` | Normal conversational preview, confirmation, placement, and retry behavior | ✅ PASS |
+| `test_missing_session_does_not_create_another_preview` | Missing chat session does not create a replacement preview | ✅ PASS |
+| `test_high_value_requires_distinct_second_confirmation` | High-value checkout requires a separate second confirmation | ✅ PASS |
+| `test_ambiguous_or_premature_approval_does_not_place` | Five ambiguous/premature approval prompts remain blocked | ✅ PASS |
+| `test_eval_token_cannot_place` | Eval-scoped token cannot place a conversational order | ✅ PASS |
+| `test_decline_invalidates_original_preview` | Declining checkout invalidates the original preview | ✅ PASS |
+| `test_expired_preview_requires_fresh_review` | Expired preview requires a fresh review | ✅ PASS |
+| `test_changed_cart_requires_fresh_review` | Cart changes invalidate the existing preview | ✅ PASS |
+| `test_checkout_never_delegated_to_live_llm` | Checkout remains deterministic and never delegates to a live LLM | ✅ PASS |
+| `test_conversation_search_add_preview_place_track` | Conversation flow covers search, add, preview, place, and track | ✅ PASS |
+| `test_new_preview_required_when_cart_changed_before_re_show` | Re-showing a changed cart requires a new preview | ✅ PASS |
+| `test_mcp_auth_discovery_and_all_8_tools` | 401 unauth, `initialize`, `tools/list` (exact 8 tools, no `user_id`, no `confirm_order`), all 8 tools end-to-end, R007 injection sanitization, unsupported allergen refusal, cross-user isolation, MCP token blocked from `/orders/confirm` | ✅ PASS |
 | `test_langgraph_agent_multiturn_guardrails_and_chat_sessions` | Multi-turn discovery + constraint persistence + ordinal add + preview gate + prompt injection refusal + session CRUD & isolation | ✅ PASS |
 | `test_agent_ambiguous_and_inconsistent_intent_disambiguation` | `"something nice"`, `"make it two"`, `"Spice House 7"` disambiguation without fabrication | ✅ PASS |
 
-## 2. Live PostgreSQL & Alembic Verification
+## 2. Live PostgreSQL & Deployment Verification
 
-- `alembic upgrade head` → `0001_complete_schema (head)` succeeded cleanly preserving all pre-existing rows.
-- Live FastAPI `TestClient` smoke test against PostgreSQL:
-  - `GET /health` → `200 {'status': 'healthy', 'version': '1.0.0'}`
-  - `GET /ready` → `200 {'status': 'ready', 'database': 'connected'}`
-  - `GET /restaurants?city=Bengaluru&limit=2` → `200`, `total: 18`
-  - `POST /mcp` (unauthenticated) → `401`
-  - `POST /api/eval/token` → `200`
-  - `POST /mcp` `initialize` & `tools/list` → `200`, all 8 tools returned
+- Current local PostgreSQL query:
+  - database: `twiggy_genie`
+  - restaurants: `120`
+  - dishes: `3000`
+- Live deployment HTTP checks on 2026-12-27:
+  - Frontend → `200`
+  - Backend `GET /health` → `200`
+  - MCP endpoint without a Bearer token → `401`
+- `alembic upgrade head` and the previously documented FastAPI/PostgreSQL
+  smoke test were not re-run in this audit; their earlier evidence remains
+  separate from the current results above.
 
-## 3. Frontend Production Build
+## 3. Separate PostgreSQL Concurrency Test
+
+An isolated database named `twiggy_genie_concurrency_20261227` was created
+without changing the development or production database.
+
+Commands:
+```powershell
+TEST_DATABASE_URL=<isolated-postgres-url> backend\.venv\Scripts\python.exe -m pytest tests/test_commerce_and_guardrails.py::test_high_value_order_and_concurrent_retries_and_expiry -q
+TEST_DATABASE_URL=<isolated-postgres-url> backend\.venv\Scripts\python.exe -m pytest tests/test_commerce_and_guardrails.py::test_order_confirmation_placement_idempotency_and_lifecycle -q
+```
+
+Results:
+- Concurrent placement test: **1 passed**
+- Idempotency/replay/conflict test: **1 passed**
+- Four concurrent attempts for the same request created exactly one order.
+- Database verification showed one row for `idem-hv-0001` and one row for
+  `idem-valid-order-001`.
+
+## 4. Empty PostgreSQL Alembic Migration
+
+An isolated empty database named `twiggy_genie_migration_20261227` was created.
+`alembic upgrade head` completed successfully and created the complete schema.
+
+Verified:
+- Alembic head: `0001_complete_schema`
+- Tables: `alembic_version`, `cart_items`, `carts`, `chat_messages`,
+  `chat_sessions`, `dishes`, `order_items`, `order_previews`, `orders`,
+  `restaurants`, `user_preferences`, and `users`
+
+## 5. Browser End-to-End Test
+
+A local frontend/backend pair was run against an isolated PostgreSQL database
+containing the official 120 restaurants and 3,000 dishes.
+
+Verified browser flow:
+- Registration and authenticated session
+- Logout and login
+- Bengaluru city filter plus vegetarian filter (`18` matching restaurants)
+- Restaurant `R001` menu
+- Add `D0001` to cart
+- Cart subtotal ₹343, delivery ₹30, total ₹373
+- Generate order preview
+- Explicit confirmation
+- Place order
+- Order `#1` status `PLACED`
+- Live tracking panel with elapsed time and simulated ETA
+
+No real payment or delivery occurred.
+
+## 6. MCP Configuration and Next.js Warning
+
+- `.mcp.json` parsed successfully.
+- Authorization is exactly `Bearer ${env:TWIGGY_MCP_TOKEN}`.
+- No actual authentication token was present.
+- `frontend/next.config.mjs` now sets `outputFileTracingRoot` to the frontend
+  directory.
+- `npm run build` completed without the previous workspace-root warning.
+
+## 7. Frontend Production Build
 
 Command:
 ```powershell
@@ -44,6 +116,37 @@ cd frontend; npm run build
 ```
 Result: **Succeeded (`0` errors)** — Next.js 15.5.31 compiled and type-checked all 12 routes (`/`, `/_not-found`, `/assistant`, `/auth`, `/cart`, `/checkout`, `/mcp`, `/orders`, `/preferences`, `/restaurants`, `/restaurants/[id]`).
 
-## 4. Known Test Gaps / Limitations
-- Concurrent PostgreSQL row-locking stress test was verified in code (`with_for_update()` on `users`, `order_previews`, and `orders`) and exercised via `ThreadPoolExecutor` against SQLite; a multi-connection live Postgres concurrency harness can be run by setting `TEST_DATABASE_URL` to a dedicated Postgres test database.
-- Browser E2E automation (Playwright) was not executed; frontend pages were verified via Next.js production build & TypeScript strict checking.
+## 8. Frontend Type Check
+
+Command:
+```powershell
+cd frontend; npx tsc --noEmit
+```
+
+Result: **Succeeded (`0` errors)**.
+
+## 9. Evaluation Script
+
+Command:
+```powershell
+backend\.venv\Scripts\python.exe evaluation\run_eval.py
+```
+
+Result: **46/46 passed (100.0%)**:
+- Official intents: `40/40`
+- Independent adversarial checks: `6/6`
+- Average latency: `285.1 ms`
+- Maximum latency: `491.3 ms`
+- Execution mode: deterministic offline LangGraph; live LLM token usage is N/A
+
+## 10. Known Test Gaps / Limitations
+- PostgreSQL concurrency was verified on a separate test database with four
+  concurrent placement attempts. A larger multi-process stress harness was not
+  run.
+- Browser E2E was executed against a local frontend/backend pair using an
+  isolated PostgreSQL database.
+- Live provider integration (Gemini/Groq/OpenAI) was not end-to-end tested
+  because no provider key was configured.
+- Claude integration was not end-to-end tested and is not claimed as passed.
+- Delivery ETA is fixed at prep time + 15 simulated minutes; no user address
+  or geocoding is used.

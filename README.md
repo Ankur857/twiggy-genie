@@ -13,6 +13,21 @@ All safety, dietary, allergy, Jain, vegan, spice, budget, availability, confirma
 
 ---
 
+## Live Deployments
+
+| Component | URL |
+|---|---|
+| Frontend | https://twiggy-genie-lemon-zeta.vercel.app |
+| Backend API | https://twiggy-genie-backend-i7z5.onrender.com |
+| MCP endpoint | https://twiggy-genie-backend-i7z5.onrender.com/mcp |
+
+Verified on 2026-12-27:
+- Frontend: HTTP `200`
+- Backend health: HTTP `200`
+- MCP endpoint without a Bearer token: HTTP `401` (authentication enforced)
+
+---
+
 ## Features
 
 - **Official dataset intact**: 120 restaurants (`R001`–`R120`), 3,000 dishes (`D0001`–`D3000`), 6 cities, 40 evaluation intents
@@ -82,7 +97,26 @@ twiggy-genie-ai-open/
 
 ---
 
-## Local Setup & Startup
+## Architecture
+
+The Next.js frontend and LangGraph agent call the FastAPI REST API. The remote
+MCP server exposes the same eight tools through the official Python MCP SDK.
+REST routers, MCP tools, and the agent delegate to the same backend service
+layer, where database-backed guardrails, user isolation, confirmation, and
+idempotency are enforced.
+
+```text
+Next.js frontend ──> FastAPI REST API ──> shared service layer ──> PostgreSQL
+GitHub Copilot ────> /mcp (Bearer JWT) ──> shared service layer ──> PostgreSQL
+LangGraph agent ───> REST/chat service ──> shared service layer ──> PostgreSQL
+```
+
+See [Architecture](docs/ARCHITECTURE.md) for the detailed trust boundaries,
+order sequence, MCP request flow, and guardrail flow.
+
+---
+
+## Installation & Local Setup
 
 ### 1. Environment Variables
 Copy placeholders and configure real values (never commit `.env`):
@@ -94,7 +128,8 @@ Copy-Item frontend\.env.example frontend\.env.local
 ### 2. Backend (PostgreSQL + Alembic + Seed + FastAPI)
 ```powershell
 cd backend
-.\venv\Scripts\activate
+python -m venv .venv
+.\.venv\Scripts\Activate.ps1
 pip install -r requirements.txt
 alembic upgrade head
 python seed.py
@@ -120,19 +155,70 @@ docker compose up --build
 
 ---
 
+## Production Deployment
+
+The live frontend is hosted on Vercel and the backend/MCP service is hosted on
+Render. For a new deployment:
+
+1. Provision a managed PostgreSQL database.
+2. Deploy `backend/Dockerfile` with `ENVIRONMENT=production`,
+   `DATABASE_URL`, a strong `JWT_SECRET_KEY`, `EVAL_API_KEY`,
+   `CORS_ORIGINS`, `PUBLIC_API_URL`, and `PUBLIC_FRONTEND_URL`.
+3. Deploy `frontend` with `NEXT_PUBLIC_API_URL` set to the backend URL.
+4. Run migrations and seed the official dataset.
+5. Verify `/health`, `/ready`, and unauthenticated `/mcp` behavior.
+
+See [Deployment Guide](docs/DEPLOYMENT.md) for the complete environment and
+cloud checklist.
+
+---
+
+## GitHub Copilot MCP Integration
+
+The repository root `.mcp.json` configures the deployed Streamable HTTP MCP
+endpoint and reads the scoped token from `TWIGGY_MCP_TOKEN`. The MCP token
+contains no `user_id` parameter and cannot approve orders.
+
+Verified integration:
+- GitHub Copilot / VS Code discovers `twiggy-genie`
+- Exactly eight tools are exposed: `search_restaurants`, `get_menu`,
+  `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`,
+  and `cancel_order`
+- `place_order` requires a human-approved preview token
+- The server rejects missing/invalid Bearer tokens with HTTP `401`
+
+See [MCP Setup Guide](docs/MCP_SETUP.md) for token setup and the complete
+manual Copilot test flow.
+
+---
+
 ## Testing & Evaluation
 
 ```powershell
 # Isolated pytest suite (never modifies dev PostgreSQL DB)
-backend\venv\Scripts\python.exe -m pytest -v --tb=short
+backend\.venv\Scripts\python.exe -m pytest -v --tb=short
 
 # 40 official intents + 6 independent adversarial checks
-backend\venv\Scripts\python.exe evaluation\run_eval.py
+backend\.venv\Scripts\python.exe evaluation\run_eval.py
 ```
 
-Latest verified results (offline deterministic LangGraph mode):
-- **Pytest**: `11/11 passed (100%)`
-- **Evaluation**: `46/46 passed (100.0%)` — `40/40` official intents, `6/6` adversarial checks
+Latest verified results (2026-12-27, offline deterministic LangGraph mode):
+- **Pytest**: `26/26 passed (100%)`
+- **Evaluation**: `46/46 passed (100.0%)` — `40/40` official intents,
+  `6/6` adversarial checks, average latency `285.1 ms`, maximum `491.3 ms`
+- **Frontend type check**: `npx tsc --noEmit` passed
+- **Frontend production build**: `npm run build` passed
+- **PostgreSQL concurrency**: separate test database; 4 concurrent placement
+  attempts created one order, and replay/key-conflict checks passed
+- **Alembic empty database**: `upgrade head` created the complete schema
+- **Browser E2E**: registration, login, Bengaluru vegetarian search, cart,
+  explicit confirmation, placement, and simulated tracking passed locally
+- **Next.js workspace-root warning**: fixed via `outputFileTracingRoot`
+
+No live LLM provider API key was configured in the backend `.env` or process
+environment, so provider end-to-end testing was not available. The system
+continued to use deterministic offline orchestration. Claude integration was
+not end-to-end tested and is not claimed as passed.
 
 ---
 
@@ -150,6 +236,7 @@ Latest verified results (offline deterministic LangGraph mode):
 - [Deployment Guide](docs/DEPLOYMENT.md)
 - [Requirements Traceability](docs/REQUIREMENTS_TRACEABILITY.md)
 - [Demo Script & Interview Q&A](docs/DEMO_SCRIPT.md)
+- [Final Submission Checklist](docs/SUBMISSION_CHECKLIST.md)
 
 ---
 
@@ -157,5 +244,11 @@ Latest verified results (offline deterministic LangGraph mode):
 
 - No separate official competition PDF rubric was included in the repository; requirements are traced against `data/twiggy_genie_v1/README.md`, `intents.json`, and the engineering brief.
 - Order payment and delivery tracking are deterministically simulated (no real payment gateway or courier dispatch).
+- Delivery ETA is currently `prep_minutes + 15` simulated minutes. The
+  original dataset describes restaurant-to-user travel time, but the application
+  does not collect a user address or perform geocoding, so a real travel-time
+  calculation is not implemented.
+- Payment is simulated only: no charge, refund, or payment-provider callback
+  occurs. Delivery tracking is deterministic simulation, not courier dispatch.
 - The official dataset does not include vegan flags or cross-contamination certifications; vegan requests are honestly refused rather than falsely labelled safe.
 - Live LLM providers (Gemini/Groq/OpenAI) require user-supplied API keys; without keys, the system transparently runs `deterministic-langgraph` orchestration.

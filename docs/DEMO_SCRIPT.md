@@ -62,7 +62,7 @@ human-controlled.
 ## 4:15–5:00 — Verification and limitations
 
 - Show [Test Report](TEST_REPORT.md):
-  31/31 pytest tests passed, 46/46 evaluation cases passed, frontend type
+  36/36 pytest tests passed, 46/46 evaluation cases passed, frontend type
   check passed, and production build passed.
 - Mention that live provider integrations were not end-to-end tested in this
   audit. Claude integration is not claimed as passed.

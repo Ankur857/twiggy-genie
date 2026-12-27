@@ -150,6 +150,24 @@ high-value step.
 Only after that approval can `place_order` place the order. Never ask Copilot
 to call `/orders/confirm`, bypass confirmation, or approve on the user's behalf.
 
+## External Automated Evaluator Flow
+
+The public evaluator token can complete a confirmed simulated order without a
+website login through a documented evaluator-only confirmation API:
+
+1. POST `/api/eval/token` with the official profile. No custom secret header
+   is required.
+2. Use the returned `token` as the MCP Bearer token.
+3. Call `preview_order` and retain `confirmation_id`.
+4. POST `/api/eval/confirm` with `confirmation_id` and `confirm=true`.
+5. If the total exceeds ₹2,000, POST `/api/eval/confirm-extra`.
+6. Call MCP `place_order` with the same `confirmation_id` and a unique
+   `idempotency_key`.
+
+This flow does not make eval tokens approval-capable for normal user endpoints.
+It does not bypass ownership, expiry, cart revalidation, guardrails, explicit
+confirmation, high-value confirmation, or idempotency.
+
 ## Complete Manual Test Through GitHub Copilot
 
 Use a fresh chat in Copilot Agent mode. Approve each MCP tool invocation only

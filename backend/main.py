@@ -84,7 +84,7 @@ async def request_context_middleware(request: Request, call_next):
         path = request.url.path
         limit_max: int | None = None
         bucket_name = ""
-        if path.startswith("/auth/") or path == "/api/eval/token":
+        if path.startswith("/auth/") or path.startswith("/api/eval/"):
             limit_max = settings.RATE_LIMIT_AUTH_MAX
             bucket_name = "auth"
         elif path.startswith("/api/chat"):

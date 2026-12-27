@@ -9,7 +9,7 @@ Command:
 backend\.venv\Scripts\python.exe -m pytest -v --tb=short
 ```
 
-Result: **31 passed, 0 failed, 0 skipped** (24.39s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
+Result: **36 passed, 0 failed, 0 skipped** (28.15s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
 
 | Test Function | Coverage | Status |
 |---|---|---|
@@ -26,6 +26,11 @@ Result: **31 passed, 0 failed, 0 skipped** (24.39s) against an isolated temporar
 | `test_eggetarian_profile_allows_egg_and_rejects_meat` | Eggetarian profile allows `D0056` and rejects `D0061` | ✅ PASS |
 | `test_eval_contract_cannot_access_existing_real_account` | Legacy email cannot access an existing real account; fresh eval user created | ✅ PASS |
 | `test_eval_contract_rate_limits_public_requests` | Public evaluator requests are rate-limited without a secret header | ✅ PASS |
+| `test_fresh_eval_token_completes_all_eight_mcp_tools` | Fresh eval token discovers exact eight tools, confirms, places, duplicates, tracks, and cancels | ✅ PASS |
+| `test_eval_confirmation_ownership_expiry_and_high_value` | Invalid, expired, and cross-user confirmation IDs fail | ✅ PASS |
+| `test_eval_high_value_requires_extra_confirmation` | Standard confirmation alone cannot place; extra confirmation enables placement | ✅ PASS |
+| `test_real_user_cannot_use_eval_confirmation_endpoint` | Normal real-user token cannot invoke evaluator confirmation | ✅ PASS |
+| `test_eval_budget_guardrail_remains_enforced` | Budget guardrail remains enforced for eval users | ✅ PASS |
 | `test_normal_checkout_and_retry` | Normal conversational preview, confirmation, placement, and retry behavior | ✅ PASS |
 | `test_missing_session_does_not_create_another_preview` | Missing chat session does not create a replacement preview | ✅ PASS |
 | `test_high_value_requires_distinct_second_confirmation` | High-value checkout requires a separate second confirmation | ✅ PASS |
@@ -52,15 +57,15 @@ Result: **31 passed, 0 failed, 0 skipped** (24.39s) against an isolated temporar
   - Backend `GET /health` → `200`
   - MCP endpoint without a Bearer token → `401`
 - Public Vercel proxy check on 2026-12-27:
-  - `POST /api/eval/token` on the submitted Vercel URL → `404`
-  - `POST /mcp` on the submitted Vercel URL → `405`
-  - These checks identify the currently deployed public URL as not yet
-    containing the repository's new proxy configuration. No push or automatic
-    deployment was performed.
+  - `POST /api/eval/token` on the submitted Vercel URL → `200`
+  - Authenticated `POST /mcp` on the submitted Vercel URL → `405`
+  - The public evaluator route is live, but the current deployment still
+    serves the frontend `/mcp` page for POST requests. The repository now
+    contains middleware to proxy POST `/mcp` to Render.
 - Direct public backend check on 2026-12-27:
-  - `POST /api/eval/token` with the official body → `401`
-  - The current Render deployment still requires the old `X-Eval-Key` contract.
-  - No automatic deployment was performed.
+  - `POST /api/eval/token` with the official body → `200`
+  - The direct Render deployment already accepts the public contract without
+    a custom secret header.
 - `alembic upgrade head` and the previously documented FastAPI/PostgreSQL
   smoke test were not re-run in this audit; their earlier evidence remains
   separate from the current results above.
@@ -169,8 +174,8 @@ backend\.venv\Scripts\python.exe evaluation\run_eval.py
 Result: **46/46 passed (100.0%)**:
 - Official intents: `40/40`
 - Independent adversarial checks: `6/6`
-- Average latency: `250.5 ms`
-- Maximum latency: `402.0 ms`
+- Average latency: `340.2 ms`
+- Maximum latency: `750.5 ms`
 - Execution mode: deterministic offline LangGraph; live LLM token usage is N/A
 
 ## 10. Known Test Gaps / Limitations

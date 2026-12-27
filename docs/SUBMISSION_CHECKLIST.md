@@ -10,7 +10,7 @@
 |---|---|---|
 | Official dataset and IDs | ✅ Ready | 120 restaurants, 3,000 dishes, IDs preserved |
 | Requirements traceability | ✅ Ready | [Requirements Traceability](REQUIREMENTS_TRACEABILITY.md) |
-| Authentication and isolation | ✅ Ready | 31/31 pytest suite passed |
+| Authentication and isolation | ✅ Ready | 36/36 pytest suite passed |
 | Deterministic guardrails | ✅ Ready | Diet, Jain, allergens, vegan uncertainty, spice, prep, budget, closed restaurants |
 | Order confirmation and placement | ✅ Ready | Preview, human approval, high-value approval, atomic placement, idempotency |
 | MCP server | ✅ Ready | Official Python MCP SDK, Streamable HTTP, Bearer auth, exactly eight tools |
@@ -25,7 +25,7 @@
 | Eggetarian preference | ✅ Passed | Egg dishes allowed; meat rejected; unsupported diets return 422 |
 | MCP confirmation alias | ✅ Passed | `preview_order` returns `confirmation_id`; `place_order` accepts `confirmation_id` and `confirmation_token` |
 | Vercel proxy configuration | ✅ Prepared | `frontend/vercel.json` rewrites `/api/eval/token`, `/mcp`, and `/mcp/` to Render |
-| Backend tests | ✅ Passed | 31/31 pytest tests |
+| Backend tests | ✅ Passed | 36/36 pytest tests |
 | Evaluation script | ✅ Passed | 46/46 cases: 40 official + 6 adversarial |
 | Frontend type check | ✅ Passed | `npx tsc --noEmit` |
 | Frontend production build | ✅ Passed | `npm run build` |

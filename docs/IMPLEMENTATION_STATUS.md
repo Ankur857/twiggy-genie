@@ -14,7 +14,7 @@
 - [x] Phase F: Evaluation authentication endpoint (`POST /api/eval/token`) with isolated `@eval.twiggy.local` users and `scope="eval"`
 - [x] Phase G: LangGraph AI agent (`backend/agent/`) & authenticated chat API (`/api/chat`, `/api/chat/stream`, `/api/chat/sessions*`)
 - [x] Phase H: Integrated Next.js 15 + TypeScript + Tailwind CSS frontend (12 compiled routes, zero mock data)
-- [x] Phase I: Automated testing (31/31 pytest) & evaluation (46/46: 40/40 official intents + 6/6 independent adversarial checks)
+- [x] Phase I: Automated testing (36/36 pytest) & evaluation (46/46: 40/40 official intents + 6/6 independent adversarial checks)
 - [x] Phase J: Security audit & failure recovery (scoped JWTs, CORS, correlation IDs, rate limiting, security headers, sanitized 500 handler, XSS-safe React rendering, `.env.example`)
 - [x] Phase K: Deployment preparation and live URL verification (`backend/Dockerfile`, `frontend/Dockerfile`, `docker-compose.yml`, `.github/workflows/ci.yml`)
 - [x] Phase L: Complete documentation (all 13 markdown docs + Mermaid diagrams + 15–20 min demo script & interview Q&A)
@@ -26,7 +26,7 @@
 | Alembic migration on live PostgreSQL | `0001_complete_schema (head)` — zero data loss |
 | Live PostgreSQL dataset query | `twiggy_genie`: 120 restaurants, 3,000 dishes |
 | Live deployment HTTP checks | Frontend `200`, backend `/health` `200`, unauthenticated `/mcp` `401` |
-| Pytest suite (isolated SQLite w/ full official dataset) | **31/31 passed (100%)** |
+| Pytest suite (isolated SQLite w/ full official dataset) | **36/36 passed (100%)** |
 | Automated Evaluation (`evaluation/run_eval.py`) | **46/46 passed (100.0%)** — 40/40 official, 6/6 adversarial |
 | Next.js 15 production build (`npm run build`) | **Succeeded (0 errors, 12 routes)** |
 | Live cloud deployment | Frontend `200`, backend `/health` `200`, unauthenticated `/mcp` `401` |

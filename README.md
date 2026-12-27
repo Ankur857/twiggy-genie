@@ -215,6 +215,69 @@ manual Copilot test flow.
 
 ---
 
+## External Evaluator Contract
+
+The public evaluation endpoint creates a fresh synthetic account and a
+short-lived `scope="eval"` token. It requires no `X-Eval-Key` header.
+
+```powershell
+$body = @{
+  diet = "veg"
+  allergens = @("peanut")
+  city = "Bengaluru"
+  budget = 500
+} | ConvertTo-Json
+
+Invoke-RestMethod `
+  -Uri "https://twiggy-genie-lemon-zeta.vercel.app/api/eval/token" `
+  -Method Post `
+  -ContentType "application/json" `
+  -Body $body
+```
+
+The response contains top-level `token` and backward-compatible `access_token`.
+The evaluation token can use all eight MCP tools, but it cannot invoke the
+normal user-only `/orders/confirm` or `/orders/confirm-extra` endpoints.
+
+For an external evaluator without a website login:
+
+1. Call `preview_order` through `/mcp` and retain `confirmation_id`.
+2. Explicitly confirm the preview:
+
+   ```text
+   POST /api/eval/confirm
+   Authorization: Bearer <evaluation token>
+   {"confirmation_id":"...", "confirm":true}
+   ```
+
+3. For a total above ₹2,000, explicitly complete:
+
+   ```text
+   POST /api/eval/confirm-extra
+   Authorization: Bearer <evaluation token>
+   {"confirmation_id":"...", "confirm":true}
+   ```
+
+4. Call MCP `place_order` with the same `confirmation_id` and a unique
+   `idempotency_key`.
+
+This is a documented evaluator-only confirmation flow. It still enforces
+ownership, expiry, cart revalidation, guardrails, explicit confirmation,
+high-value extra confirmation, and idempotency. It does not grant normal
+user approval capability or bypass the normal `/orders/confirm` endpoints.
+
+Run the reproducible public smoke test:
+
+```powershell
+backend\.venv\Scripts\python.exe evaluation\live_smoke.py
+```
+
+The smoke test uses the public Vercel URL, creates fresh synthetic users,
+uses all eight MCP tools, confirms and places a simulated order, verifies
+duplicate prevention, and tests high-value extra confirmation.
+
+---
+
 ## Testing & Evaluation
 
 ```powershell
@@ -226,11 +289,12 @@ backend\.venv\Scripts\python.exe evaluation\run_eval.py
 ```
 
 Latest verified results (2026-12-27, offline deterministic LangGraph mode):
-- **Pytest**: `31/31 passed (100%)`
+- **Pytest**: `36/36 passed (100%)`
 - **Evaluation**: `46/46 passed (100.0%)` — `40/40` official intents,
-  `6/6` adversarial checks, average latency `250.5 ms`, maximum `402.0 ms`
+  `6/6` adversarial checks, average latency `340.2 ms`, maximum `750.5 ms`
 - **Frontend type check**: `npx tsc --noEmit` passed
 - **Frontend production build**: `npm run build` passed
+- **Evaluator contract**: 10/10 contract tests passed
 - **PostgreSQL concurrency**: separate test database; 4 concurrent placement
   attempts created one order, and replay/key-conflict checks passed
 - **Alembic empty database**: `upgrade head` created the complete schema

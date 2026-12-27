@@ -42,6 +42,24 @@ secret header and creates a new synthetic account for every request.
 }
 ```
 
+### `POST /api/eval/confirm`
+
+Explicitly confirms a preview owned by the evaluation token's synthetic user.
+The evaluation token must be sent as a Bearer token. This endpoint is
+separate from the normal trusted-user `/orders/confirm` endpoint.
+
+```json
+{
+  "confirmation_id": "<preview confirmation ID>",
+  "confirm": true
+}
+```
+
+### `POST /api/eval/confirm-extra`
+
+Completes the required second confirmation for a preview whose total exceeds
+₹2,000. The standard `/api/eval/confirm` step must already have succeeded.
+
 **Example Response**
 ```json
 {

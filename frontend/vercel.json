@@ -5,12 +5,12 @@
       "destination": "https://twiggy-genie-backend-i7z5.onrender.com/api/eval/token"
     },
     {
-      "source": "/mcp",
-      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/mcp"
+      "source": "/api/eval/confirm",
+      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/api/eval/confirm"
     },
     {
-      "source": "/mcp/",
-      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/mcp"
+      "source": "/api/eval/confirm-extra",
+      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/api/eval/confirm-extra"
     }
   ]
 }

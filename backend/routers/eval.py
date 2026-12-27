@@ -12,10 +12,29 @@ from sqlalchemy.orm import Session
 
 from config import settings
 from database import get_db
+from dependencies import get_current_user, get_token_claims
 from models import User, UserPreference
-from schemas import EvalTokenRequest, EvalTokenResponse, SUPPORTED_CITIES
-from security import create_eval_token, decode_token_claims, hash_password
+from schemas import (
+    EvalTokenRequest,
+    EvalTokenResponse,
+    OrderConfirmRequest,
+    OrderConfirmResponse,
+    SUPPORTED_CITIES,
+)
+from security import (
+    SCOPE_EVAL,
+    TokenClaims,
+    create_eval_token,
+    decode_token_claims,
+    hash_password,
+)
+from services.cart_service import CartError
 from services.guardrail_service import normalize_allergen
+from services.order_service import (
+    OrderError,
+    confirm_order,
+    confirm_order_extra,
+)
 
 
 router = APIRouter(prefix="/api/eval", tags=["Evaluation"])
@@ -30,6 +49,28 @@ def _verify_eval_access() -> None:
 def _fresh_eval_identity() -> tuple[str, str]:
     random_id = secrets.token_hex(12)
     return f"eval-{random_id}@eval.twiggy.local", f"Eval User {random_id[:6]}"
+
+
+def _require_eval_user(
+    claims: TokenClaims = Depends(get_token_claims),
+    current_user: User = Depends(get_current_user),
+) -> User:
+    if claims.scope != SCOPE_EVAL or not claims.is_eval or not current_user.is_eval:
+        raise HTTPException(
+            status_code=403,
+            detail={
+                "code": "EVAL_APPROVAL_SCOPE_REQUIRED",
+                "message": "Explicit evaluation confirmation requires a fresh evaluation token.",
+            },
+        )
+    return current_user
+
+
+def _raise_order_http_error(error: OrderError | CartError) -> None:
+    raise HTTPException(
+        status_code=error.status_code,
+        detail={"code": error.code, "message": str(error)},
+    ) from error
 
 
 @router.post("/token", response_model=EvalTokenResponse)
@@ -127,6 +168,45 @@ def issue_eval_token(
         mcp_url=mcp_url,
         note=(
             "Scoped evaluation token for isolated test user. Compatible with /mcp and REST "
-            "ordering APIs. Cannot invoke user-only approval endpoints (/orders/confirm, /orders/confirm-extra)."
+            "ordering APIs. Use /api/eval/confirm for explicit confirmation and "
+            "/api/eval/confirm-extra for high-value confirmation."
         ),
     )
+
+
+@router.post("/confirm", response_model=OrderConfirmResponse)
+def confirm_eval_order(
+    payload: OrderConfirmRequest,
+    current_user: User = Depends(_require_eval_user),
+    db: Session = Depends(get_db),
+):
+    """Explicitly confirm an evaluation account's own preview."""
+    try:
+        return confirm_order(
+            db=db,
+            user_id=current_user.id,
+            confirmation_token=payload.confirmation_token,
+            confirm=payload.confirm,
+            request_constraints=payload.constraints,
+        )
+    except (OrderError, CartError) as error:
+        _raise_order_http_error(error)
+
+
+@router.post("/confirm-extra", response_model=OrderConfirmResponse)
+def confirm_eval_order_extra(
+    payload: OrderConfirmRequest,
+    current_user: User = Depends(_require_eval_user),
+    db: Session = Depends(get_db),
+):
+    """Explicitly complete the extra confirmation for an evaluation order."""
+    try:
+        return confirm_order_extra(
+            db=db,
+            user_id=current_user.id,
+            confirmation_token=payload.confirmation_token,
+            confirm=payload.confirm,
+            request_constraints=payload.constraints,
+        )
+    except (OrderError, CartError) as error:
+        _raise_order_http_error(error)

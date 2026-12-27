@@ -81,6 +81,7 @@ export interface Cart {
 
 export interface OrderPreview {
   preview_id: number;
+  confirmation_id: string;
   confirmation_token: string;
   cart: Cart;
   requires_confirmation: boolean;

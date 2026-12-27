@@ -9,7 +9,7 @@ Command:
 backend\.venv\Scripts\python.exe -m pytest -v --tb=short
 ```
 
-Result: **26 passed, 0 failed, 0 skipped** (21.00s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
+Result: **31 passed, 0 failed, 0 skipped** (24.39s) against an isolated temporary SQLite database seeded with the full official dataset (120 restaurants, 3,000 dishes). Development PostgreSQL data was never modified or reset.
 
 | Test Function | Coverage | Status |
 |---|---|---|
@@ -21,6 +21,11 @@ Result: **26 passed, 0 failed, 0 skipped** (21.00s) against an isolated temporar
 | `test_high_value_order_and_concurrent_retries_and_expiry` | > ₹2,000 requires extra confirm, 4 concurrent retries create exactly 1 order, expired preview rejected | ✅ PASS |
 | `test_deterministic_status_progression_and_cancel_block` | Elapsed time → `DELIVERED`, cancellation blocked (`409`) | ✅ PASS |
 | `test_eval_token_cannot_self_approve_orders` | `/api/eval/token` returns `scope="eval"`, blocked from `/orders/confirm` (`403`) | ✅ PASS |
+| `test_official_eval_contract_returns_fresh_isolated_token` | Official profile without custom header returns top-level `token`, alias, fresh user IDs | ✅ PASS |
+| `test_eval_contract_rejects_unsupported_diet_and_extra_fields` | Unsupported `vegan` diet and unknown fields return `422` | ✅ PASS |
+| `test_eggetarian_profile_allows_egg_and_rejects_meat` | Eggetarian profile allows `D0056` and rejects `D0061` | ✅ PASS |
+| `test_eval_contract_cannot_access_existing_real_account` | Legacy email cannot access an existing real account; fresh eval user created | ✅ PASS |
+| `test_eval_contract_rate_limits_public_requests` | Public evaluator requests are rate-limited without a secret header | ✅ PASS |
 | `test_normal_checkout_and_retry` | Normal conversational preview, confirmation, placement, and retry behavior | ✅ PASS |
 | `test_missing_session_does_not_create_another_preview` | Missing chat session does not create a replacement preview | ✅ PASS |
 | `test_high_value_requires_distinct_second_confirmation` | High-value checkout requires a separate second confirmation | ✅ PASS |
@@ -46,6 +51,16 @@ Result: **26 passed, 0 failed, 0 skipped** (21.00s) against an isolated temporar
   - Frontend → `200`
   - Backend `GET /health` → `200`
   - MCP endpoint without a Bearer token → `401`
+- Public Vercel proxy check on 2026-12-27:
+  - `POST /api/eval/token` on the submitted Vercel URL → `404`
+  - `POST /mcp` on the submitted Vercel URL → `405`
+  - These checks identify the currently deployed public URL as not yet
+    containing the repository's new proxy configuration. No push or automatic
+    deployment was performed.
+- Direct public backend check on 2026-12-27:
+  - `POST /api/eval/token` with the official body → `401`
+  - The current Render deployment still requires the old `X-Eval-Key` contract.
+  - No automatic deployment was performed.
 - `alembic upgrade head` and the previously documented FastAPI/PostgreSQL
   smoke test were not re-run in this audit; their earlier evidence remains
   separate from the current results above.
@@ -154,8 +169,8 @@ backend\.venv\Scripts\python.exe evaluation\run_eval.py
 Result: **46/46 passed (100.0%)**:
 - Official intents: `40/40`
 - Independent adversarial checks: `6/6`
-- Average latency: `285.1 ms`
-- Maximum latency: `491.3 ms`
+- Average latency: `250.5 ms`
+- Maximum latency: `402.0 ms`
 - Execution mode: deterministic offline LangGraph; live LLM token usage is N/A
 
 ## 10. Known Test Gaps / Limitations

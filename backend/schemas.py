@@ -1,7 +1,7 @@
 from datetime import datetime
 from typing import Any, Literal
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
 
 from models import OrderStatus
 
@@ -133,18 +133,50 @@ class TokenResponse(BaseModel):
 
 
 class EvalTokenRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
     eval_user_id: str | None = Field(default=None, max_length=100)
     email: EmailStr | None = None
     name: str | None = Field(default=None, min_length=2, max_length=100)
-    city: str | None = Field(default=None, max_length=100)
-    diet: str | None = Field(default=None, max_length=30)
+    city: Literal["Bengaluru", "Mumbai", "Delhi", "Hyderabad", "Chennai", "Pune"] | None = None
+    diet: Literal["veg", "jain", "eggetarian", "nonveg"] | None = None
     allergens: list[str] = Field(default_factory=list, max_length=30)
     jain_only: bool | None = None
     budget: int | None = Field(default=None, gt=0)
     max_spice_level: int | None = Field(default=None, ge=0, le=5)
 
+    @model_validator(mode="after")
+    def require_official_profile_or_legacy_identity(self) -> "EvalTokenRequest":
+        has_legacy_identity = bool(self.eval_user_id or self.email or self.name)
+        if not has_legacy_identity:
+            missing = [
+                field
+                for field, value in (
+                    ("diet", self.diet),
+                    ("allergens", self.allergens),
+                    ("city", self.city),
+                    ("budget", self.budget),
+                )
+                if value is None
+            ]
+            if missing:
+                raise ValueError(
+                    "Official evaluator requests require diet, allergens, city, and budget."
+                )
+        return self
+
+    @field_validator("allergens")
+    @classmethod
+    def normalize_eval_allergens(cls, values: list[str]) -> list[str]:
+        return sorted({
+            value.strip().lower()
+            for value in values
+            if value and value.strip()
+        })
+
 
 class EvalTokenResponse(BaseModel):
+    token: str
     access_token: str
     token_type: str = "bearer"
     scope: str = "eval"
@@ -247,16 +279,56 @@ class OrderPreviewRequest(BaseModel):
 
 
 class OrderConfirmRequest(BaseModel):
-    confirmation_token: str = Field(min_length=16, max_length=256)
+    confirmation_id: str | None = Field(default=None, min_length=16, max_length=256)
+    confirmation_token: str | None = Field(default=None, min_length=16, max_length=256)
     confirm: bool = Field(default=True)
     constraints: RequestConstraints | None = None
 
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_confirmation_alias(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            values = dict(values)
+            confirmation_id = values.get("confirmation_id")
+            confirmation_token = values.get("confirmation_token")
+            if confirmation_id and not confirmation_token:
+                values["confirmation_token"] = confirmation_id
+            elif confirmation_id and confirmation_token and confirmation_id != confirmation_token:
+                raise ValueError("confirmation_id and confirmation_token must match")
+        return values
+
+    @model_validator(mode="after")
+    def require_confirmation_value(self) -> "OrderConfirmRequest":
+        if not self.confirmation_token:
+            raise ValueError("confirmation_id or confirmation_token is required")
+        return self
+
 
 class OrderPlaceRequest(BaseModel):
-    confirmation_token: str = Field(min_length=16, max_length=256)
+    confirmation_id: str | None = Field(default=None, min_length=16, max_length=256)
+    confirmation_token: str | None = Field(default=None, min_length=16, max_length=256)
     idempotency_key: str = Field(min_length=8, max_length=100)
     notes: str | None = Field(default=None, max_length=500)
     constraints: RequestConstraints | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def normalize_confirmation_alias(cls, values: Any) -> Any:
+        if isinstance(values, dict):
+            values = dict(values)
+            confirmation_id = values.get("confirmation_id")
+            confirmation_token = values.get("confirmation_token")
+            if confirmation_id and not confirmation_token:
+                values["confirmation_token"] = confirmation_id
+            elif confirmation_id and confirmation_token and confirmation_id != confirmation_token:
+                raise ValueError("confirmation_id and confirmation_token must match")
+        return values
+
+    @model_validator(mode="after")
+    def require_confirmation_value(self) -> "OrderPlaceRequest":
+        if not self.confirmation_token:
+            raise ValueError("confirmation_id or confirmation_token is required")
+        return self
 
 
 class OrderCancelRequest(BaseModel):
@@ -303,6 +375,7 @@ class OrderListResponse(BaseModel):
 
 class OrderPreviewResponse(BaseModel):
     preview_id: int
+    confirmation_id: str
     confirmation_token: str
     cart: CartResponse
     requires_confirmation: bool = True

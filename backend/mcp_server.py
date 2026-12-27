@@ -284,7 +284,7 @@ def _create_mcp_server() -> MCPServer:
         name="preview_order",
         description=(
             "Generate a validated, expiring order preview for the authenticated user's cart. "
-            "Returns confirmation_token, final payable amount, requires_extra_confirmation "
+            "Returns confirmation_id (and compatible confirmation_token), final payable amount, requires_extra_confirmation "
             "(true when total > Rs. 2,000), expiration timestamp, and trusted approval_url. "
             "NEVER places an order or grants user approval."
         ),
@@ -322,24 +322,36 @@ def _create_mcp_server() -> MCPServer:
     @server.tool(
         name="place_order",
         description=(
-            "Place an order for a previously previewed AND explicitly user-approved confirmation_token. "
+            "Place an order for a previously previewed AND explicitly user-approved confirmation_id. "
             "Requires a unique idempotency_key (min 8 chars). Fails if the user has not approved "
             "the preview (or completed extra approval for orders above Rs. 2,000), if the preview "
             "expired, if the cart/prices changed, or if any guardrail fails."
         ),
     )
     def place_order(
-        confirmation_token: str,
         idempotency_key: str,
+        confirmation_id: str | None = None,
+        confirmation_token: str | None = None,
         notes: str | None = None,
     ) -> str:
         user_id = _require_user_id()
+        if confirmation_id and confirmation_token and confirmation_id != confirmation_token:
+            return _error_response(
+                "CONFIRMATION_ID_CONFLICT",
+                "confirmation_id and confirmation_token must match.",
+            )
+        selected_confirmation_id = confirmation_id or confirmation_token
+        if not selected_confirmation_id:
+            return _error_response(
+                "CONFIRMATION_ID_REQUIRED",
+                "confirmation_id or confirmation_token is required.",
+            )
         with SessionLocal() as db:
             try:
                 order = svc_place_order(
                     db=db,
                     user_id=user_id,
-                    confirmation_token=confirmation_token,
+                    confirmation_token=selected_confirmation_id,
                     idempotency_key=idempotency_key,
                     notes=notes,
                 )

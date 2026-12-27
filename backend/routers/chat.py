@@ -91,6 +91,7 @@ def _restore_preview_for_ui(db: Session, session: ChatSession, result: dict[str,
         old = (message.structured_data_json or {}).get("order_preview") or {}
         token = old.get("confirmation_token")
         if old.get("preview_id") == row.id and token and hmac.compare_digest(hash_token(token), row.token_hash):
+            preview["confirmation_id"] = token
             preview["confirmation_token"] = token
             preview["approval_url"] = f"{settings.PUBLIC_FRONTEND_URL.rstrip('/')}/checkout?token={token}"
             return

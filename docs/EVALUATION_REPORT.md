@@ -14,8 +14,8 @@
 | Failed | **0** |
 | Skipped | **0** |
 | Overall pass rate | **100.0%** |
-| Average end-to-end latency | **285.1 ms** |
-| Maximum latency | **491.3 ms** |
+| Average end-to-end latency | **250.5 ms** |
+| Maximum latency | **402.0 ms** |
 | Token usage | N/A (offline deterministic mode) |
 
 ## Official Intent Coverage (40 / 40)

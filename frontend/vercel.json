@@ -1,0 +1,16 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/eval/token",
+      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/api/eval/token"
+    },
+    {
+      "source": "/mcp",
+      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/mcp"
+    },
+    {
+      "source": "/mcp/",
+      "destination": "https://twiggy-genie-backend-i7z5.onrender.com/mcp"
+    }
+  ]
+}

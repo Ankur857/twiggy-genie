@@ -130,7 +130,9 @@ def test_mcp_auth_discovery_and_all_8_tools(client):
     # 9. preview_order (never places order)
     p_res = _extract_tool_json(_mcp_call(client, mcp1_headers, "tools/call", {"name": "preview_order", "arguments": {}}))
     assert p_res["ok"] is True
+    conf_id = p_res["preview"]["confirmation_id"]
     tok = p_res["preview"]["confirmation_token"]
+    assert conf_id == tok
 
     # 10. place_order WITHOUT approval fails
     pl_fail = _extract_tool_json(
@@ -145,7 +147,7 @@ def test_mcp_auth_discovery_and_all_8_tools(client):
     # 12. Trusted user approves via web session -> MCP place_order succeeds!
     assert client.post("/orders/confirm", json={"confirmation_token": tok, "confirm": True}, headers=user1_web_headers).status_code == 200
     pl_ok = _extract_tool_json(
-        _mcp_call(client, mcp1_headers, "tools/call", {"name": "place_order", "arguments": {"confirmation_token": tok, "idempotency_key": "mcp-idem-001"}})
+        _mcp_call(client, mcp1_headers, "tools/call", {"name": "place_order", "arguments": {"confirmation_id": conf_id, "idempotency_key": "mcp-idem-001"}})
     )
     assert pl_ok["ok"] is True
     order_id = pl_ok["order"]["id"]

@@ -115,10 +115,6 @@ class Settings(BaseSettings):
             raise RuntimeError("DATABASE_URL is not configured")
         if not self.JWT_SECRET_KEY or len(self.JWT_SECRET_KEY) < 32:
             raise RuntimeError("Configure a strong JWT_SECRET_KEY (at least 32 chars)")
-        if self.is_production and self.EVAL_AUTH_ENABLED and not self.EVAL_API_KEY:
-            raise RuntimeError(
-                "EVAL_API_KEY must be configured when EVAL_AUTH_ENABLED is true in production"
-            )
 
 
 @lru_cache(maxsize=1)

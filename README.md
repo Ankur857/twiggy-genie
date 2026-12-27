@@ -206,6 +206,8 @@ Verified integration:
   `add_to_cart`, `view_cart`, `preview_order`, `place_order`, `track_order`,
   and `cancel_order`
 - `place_order` requires a human-approved preview token
+- `preview_order` returns `confirmation_id` plus a compatible
+  `confirmation_token`; `place_order` accepts either alias
 - The server rejects missing/invalid Bearer tokens with HTTP `401`
 
 See [MCP Setup Guide](docs/MCP_SETUP.md) for token setup and the complete
@@ -224,9 +226,9 @@ backend\.venv\Scripts\python.exe evaluation\run_eval.py
 ```
 
 Latest verified results (2026-12-27, offline deterministic LangGraph mode):
-- **Pytest**: `26/26 passed (100%)`
+- **Pytest**: `31/31 passed (100%)`
 - **Evaluation**: `46/46 passed (100.0%)` — `40/40` official intents,
-  `6/6` adversarial checks, average latency `285.1 ms`, maximum `491.3 ms`
+  `6/6` adversarial checks, average latency `250.5 ms`, maximum `402.0 ms`
 - **Frontend type check**: `npx tsc --noEmit` passed
 - **Frontend production build**: `npm run build` passed
 - **PostgreSQL concurrency**: separate test database; 4 concurrent placement

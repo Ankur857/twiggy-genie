@@ -24,14 +24,17 @@ Interactive OpenAPI docs: `http://127.0.0.1:8000/docs`
 ## Evaluation Authentication
 
 ### `POST /api/eval/token`
-Issues an isolated evaluation Bearer token (`scope: "eval"`, `@eval.twiggy.local` user).
-- When `EVAL_API_KEY` is configured (mandatory in production), header `X-Eval-Key: <EVAL_API_KEY>` is required.
-- Disabled if `EVAL_AUTH_ENABLED=false`.
+Issues a fresh isolated evaluation Bearer token (`scope: "eval"`,
+`@eval.twiggy.local` user). The official evaluator contract requires no custom
+secret header and creates a new synthetic account for every request.
+- Disabled only if `EVAL_AUTH_ENABLED=false`.
+- Official diets: `veg`, `jain`, `eggetarian`, `nonveg`.
+- Unsupported diets are rejected with HTTP `422`; they never fall back to an
+  unrestricted diet.
 
 **Example Request**
 ```json
 {
-  "eval_user_id": "judge-01",
   "city": "Bengaluru",
   "diet": "veg",
   "allergens": ["peanut"],
@@ -42,11 +45,12 @@ Issues an isolated evaluation Bearer token (`scope: "eval"`, `@eval.twiggy.local
 **Example Response**
 ```json
 {
+  "token": "<JWT>",
   "access_token": "<JWT>",
   "token_type": "bearer",
   "scope": "eval",
   "user_id": 42,
-  "email": "eval-judge-01@eval.twiggy.local",
+  "email": "eval-<random>@eval.twiggy.local",
   "expires_at": "2026-12-26T18:00:00Z",
   "mcp_url": "http://127.0.0.1:8000/mcp",
   "note": "Scoped evaluation token for isolated test user. Compatible with /mcp and REST ordering APIs. Cannot invoke user-only approval endpoints (/orders/confirm, /orders/confirm-extra)."
@@ -82,10 +86,10 @@ Issues an isolated evaluation Bearer token (`scope: "eval"`, `@eval.twiggy.local
 
 | Method | Path | Auth | Description |
 |---|---|---|---|
-| `POST` | `/orders/preview` | Bearer JWT | Create expiring preview (`confirmation_token`, fingerprint, `requires_extra_confirmation`) |
+| `POST` | `/orders/preview` | Bearer JWT | Create expiring preview (`confirmation_id`, compatible `confirmation_token`, fingerprint, `requires_extra_confirmation`) |
 | `POST` | `/orders/confirm` | **`scope: "user"` only** | Explicit standard approval (403 for MCP/eval tokens) |
 | `POST` | `/orders/confirm-extra` | **`scope: "user"` only** | Extra approval for orders > ₹2,000 |
-| `POST` | `/orders/place` | Bearer JWT | Atomic order placement (`confirmation_token`, `idempotency_key`, optional `notes`) |
+| `POST` | `/orders/place` | Bearer JWT | Atomic order placement (`confirmation_id` or compatible `confirmation_token`, `idempotency_key`, optional `notes`) |
 | `GET` | `/orders` | Bearer JWT | Order history (newest first) |
 | `GET` | `/orders/{order_id}` | Bearer JWT | Single order details (owner only) |
 | `GET` | `/orders/{order_id}/track` | Bearer JWT | Deterministic simulated tracking timeline |

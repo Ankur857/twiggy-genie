@@ -140,7 +140,8 @@ The server retains all existing safeguards:
 - idempotency and concurrent-request protection;
 - mandatory human approval before placement.
 
-`preview_order` creates a `confirmation_token` and `approval_url`. The MCP
+`preview_order` creates a `confirmation_id` and compatible
+`confirmation_token`, plus an `approval_url`. The MCP
 token cannot approve an order. A human must open the approval URL in an
 authenticated browser session and explicitly confirm the order. If the order
 is above the high-value threshold, the human must also confirm the extra
@@ -209,7 +210,8 @@ Use preview_order for the current cart. Do not place the order.
 ```
 
 Expected: `preview_order` returns a payable amount, a
-`confirmation_token`, and an `approval_url`. It must not create an order.
+`confirmation_id`, a compatible `confirmation_token`, and an `approval_url`.
+It must not create an order.
 
 ### 6. Human approval
 
@@ -228,11 +230,12 @@ Do not ask Copilot to perform this step. The MCP token cannot self-approve.
 After the human approval completes, prompt Copilot:
 
 ```text
-Use place_order with the confirmation_token returned by preview_order and
+Use place_order with the confirmation_id returned by preview_order and
 the idempotency_key "mcp-manual-001". Place the order now.
 ```
 
-Expected: `place_order` returns one order ID. If approval is missing, the
+Expected: `place_order` returns one order ID. The legacy
+`confirmation_token` argument remains accepted. If approval is missing, the
 server must return `CONFIRMATION_REQUIRED` or `EXTRA_CONFIRMATION_REQUIRED`
 instead of placing the order.
 
@@ -262,7 +265,7 @@ Expected: `cancel_order` returns `CANCELLED` for the eligible placed order.
 Before cancellation, or after it, ask Copilot:
 
 ```text
-Use place_order again with the same confirmation_token and the same
+Use place_order again with the same confirmation_id and the same
 idempotency_key "mcp-manual-001". Do not create a second order.
 ```
 

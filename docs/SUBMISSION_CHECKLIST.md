@@ -10,7 +10,7 @@
 |---|---|---|
 | Official dataset and IDs | ✅ Ready | 120 restaurants, 3,000 dishes, IDs preserved |
 | Requirements traceability | ✅ Ready | [Requirements Traceability](REQUIREMENTS_TRACEABILITY.md) |
-| Authentication and isolation | ✅ Ready | 26/26 pytest suite passed |
+| Authentication and isolation | ✅ Ready | 31/31 pytest suite passed |
 | Deterministic guardrails | ✅ Ready | Diet, Jain, allergens, vegan uncertainty, spice, prep, budget, closed restaurants |
 | Order confirmation and placement | ✅ Ready | Preview, human approval, high-value approval, atomic placement, idempotency |
 | MCP server | ✅ Ready | Official Python MCP SDK, Streamable HTTP, Bearer auth, exactly eight tools |
@@ -21,7 +21,11 @@
 | Environment examples | ✅ Ready | Backend and frontend `.env.example` contain placeholders only |
 | Secret exposure check | ✅ Ready | No tracked real secrets; `backend/.env` is ignored |
 | Complete Git history scan | ✅ Passed | 17 commits / 728 snapshots, 185 Git blobs, and 34 unreachable blobs scanned; 0 actual secret candidates |
-| Backend tests | ✅ Passed | 26/26 pytest tests |
+| Official evaluator contract | ✅ Passed | Public POST `/api/eval/token` accepts the official profile, returns top-level `token`, creates fresh isolated users, and requires no custom header |
+| Eggetarian preference | ✅ Passed | Egg dishes allowed; meat rejected; unsupported diets return 422 |
+| MCP confirmation alias | ✅ Passed | `preview_order` returns `confirmation_id`; `place_order` accepts `confirmation_id` and `confirmation_token` |
+| Vercel proxy configuration | ✅ Prepared | `frontend/vercel.json` rewrites `/api/eval/token`, `/mcp`, and `/mcp/` to Render |
+| Backend tests | ✅ Passed | 31/31 pytest tests |
 | Evaluation script | ✅ Passed | 46/46 cases: 40 official + 6 adversarial |
 | Frontend type check | ✅ Passed | `npx tsc --noEmit` |
 | Frontend production build | ✅ Passed | `npm run build` |
@@ -56,9 +60,32 @@
 | Live frontend accessible | PASS | `https://twiggy-genie-lemon-zeta.vercel.app` returned HTTP 200 |
 | Live backend accessible | PASS | `https://twiggy-genie-backend-i7z5.onrender.com/health` returned HTTP 200 |
 | Live MCP authentication enforced | PASS | `/mcp` returned HTTP 401 without a Bearer token |
+| Public Vercel evaluator/MCP proxy | FAIL (current deployment) | Public Vercel `/api/eval/token` returned 404 and `/mcp` returned 405; repository proxy configuration is prepared but not deployed |
 | Complete Git history secret scan | PASS | All 17 commits / 728 snapshots, 185 Git blobs, and 34 unreachable blobs scanned; 0 actual secret candidates |
 | Deployment settings review | PASS | Render free-plan spin-down, usage limits, and 30-day free database expiry identified; public endpoint cannot confirm account plan or database creation date |
 | Final documentation commit | PASS | Documentation-only commit prepared; no push performed |
+
+## M1–M6 Requirement Review
+
+The repository contains only `data/twiggy_genie_v1/README.md` as the original
+dataset brief and names M6 as the evaluation script. No separate M1–M5
+rubric was present, so the following review uses the repository's documented
+implementation and actual verification evidence.
+
+| Requirement area | Result | Evidence / remaining limitation |
+|---|---|---|
+| M1 dataset and IDs | PASS | 120 restaurants, 3,000 dishes, preserved IDs verified |
+| M2 API and commerce | PASS | Auth, preferences, cart, preview, confirmation, place, history, tracking, cancellation endpoints verified |
+| M3 conversational agent | PASS | Deterministic multi-turn chat and guardrail behavior verified |
+| M4 guardrails | PASS | Diet, Jain, allergen, budget, spice, availability, and approval enforcement verified |
+| M5 MCP | PASS | Exact eight tool names and Bearer-authenticated MCP protocol verified |
+| M6 evaluation | PASS | 46/46 official/adversarial evaluation cases passed in deterministic mode |
+| Delivery address | FAIL | No user delivery-address field or storage is implemented |
+| Distance-based ETA | FAIL | ETA uses `prep_minutes + 15` simulated minutes; no address or geocoding |
+| ACCEPTED status | FAIL | Order status enum has `PLACED`, not `ACCEPTED` |
+| Quantity modifications | PASS | PATCH `/cart/items/{dish_id}` supports quantity updates |
+| Dish swaps | FAIL | No dedicated dish-swap endpoint or swap transaction exists; clear/add is the available workflow |
+| Evaluation metrics | PASS | Official/adversarial pass counts and latency metrics are recorded |
 
 ## Deployment Availability Review Through 31 January 2027
 

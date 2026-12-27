@@ -212,6 +212,7 @@ def preview_order(
 
         return {
             "preview_id": preview.id,
+            "confirmation_id": token,
             "confirmation_token": token,
             "cart": cart_response,
             "requires_confirmation": True,
@@ -756,6 +757,7 @@ def _build_preview_summary_without_token(
         cart_resp = build_cart_response(cart, db=db)
     return {
         "preview_id": preview.id,
+        "confirmation_id": "",
         "confirmation_token": "",  # Never leak raw token into chat/LLM context
         "cart": cart_resp or {
             "cart_id": None,
